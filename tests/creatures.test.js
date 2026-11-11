@@ -93,6 +93,62 @@ test('ground movement respects bounds, walls, and edited ground rather than natu
   manager.dispose();
 });
 
+test('wandering creatures turn smoothly and return home without reversing every frame at the roaming boundary', () => {
+  for (const fps of [30, 60, 120]) {
+    const manager = createCreatures(flatWorld());
+    try {
+      const root = manager.group.children.find(c => c.name === 'Pebblefold');
+      const home = root.position.clone();
+      const dt = 1 / fps;
+      manager.update(dt, dt, null);
+      const outward = root.position.clone().sub(home).normalize();
+      root.position.copy(home).addScaledVector(outward, 6.999);
+      let reversals = 0, previousDirection = 0, largestTurn = 0;
+      for (let frame = 2; frame <= 3 * fps; frame++) {
+        const before = root.position.clone(), yaw = root.rotation.y;
+        manager.update(dt, frame * dt, null);
+        const turn = root.rotation.y - yaw;
+        largestTurn = Math.max(largestTurn, Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))));
+        const movement = root.position.clone().sub(before).dot(outward);
+        const direction = Math.abs(movement) > 1e-7 ? Math.sign(movement) : 0;
+        if (direction && previousDirection && direction !== previousDirection) reversals++;
+        if (direction) previousDirection = direction;
+      }
+      assert.ok(largestTurn <= 2 * Math.PI * dt, `turned ${largestTurn} radians in one frame at ${fps} fps`);
+      assert.ok(reversals <= 1, `reversed ${reversals} times at the roaming boundary at ${fps} fps`);
+      assert.ok(root.position.distanceTo(home) < 6.9, 'continues home instead of vibrating on the boundary');
+    } finally {
+      manager.dispose();
+    }
+  }
+});
+
+test('walkers and fliers ease their visible height across terrain steps without changing logical support', () => {
+  for (const name of ['Bramblebit', 'Wispuff']) {
+    const world = flatWorld();
+    const manager = createCreatures(world);
+    try {
+      const root = manager.group.children.find(c => c.name === name);
+      const body = root.children[0];
+      const flight = name === 'Wispuff' ? 2.6 : 0;
+      root.position.set(30.9999, 6 + flight, 30);
+      root.rotation.y = Math.PI / 2;
+      for (let x = 32; x < SIZE; x++) for (let z = 0; z < SIZE; z++) world.set(x, 6, z, 4);
+      const player = { x: name === 'Wispuff' ? 34 : 28, y: root.position.y, z: 30 };
+      manager.update(0, 0, player);
+      const before = root.position.y + body.position.y;
+      manager.update(1 / 60, 1 / 60, player);
+      const after = root.position.y + body.position.y;
+      assert.ok(root.position.y > 6.8 + flight, `${name} keeps its collision envelope above the step`);
+      assert.ok(after > before && after - before < 0.25, `${name} snapped ${after - before} blocks vertically`);
+      for (let frame = 2; frame <= 60; frame++) manager.update(1 / 60, frame / 60, player);
+      assert.ok(Math.abs(body.position.y) < 0.06, `${name} settles at its supported height`);
+    } finally {
+      manager.dispose();
+    }
+  }
+});
+
 test('owned shared GPU resources are disposed once; subsequent calls are safe', () => {
   const manager = createCreatures(flatWorld());
   const resources = new Set();

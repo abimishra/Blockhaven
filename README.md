@@ -142,6 +142,8 @@ to your buildings. Survival systems are not included.
 Creatures roam while you play and pause when the menu is open. Their procedural
 starting positions are seeded; their roaming positions are not saved and reset
 when reloading, importing or creating a world. Your terrain edits still save.
+They ease into turns and movement, settle smoothly over terrain steps, and return
+home without repeatedly reversing direction at the edge of their roaming area.
 
 ## GitHub deployment
 

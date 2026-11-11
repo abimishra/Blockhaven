@@ -177,7 +177,12 @@ export function createCreatures(world) {
       const appendages = new THREE.Mesh(parts[1], skin);
       root.add(body, appendages);
       group.add(root);
-      creatures.push({ species, root, body, appendages, home: site, phase: rng() * Math.PI * 2, heading: rng() * Math.PI * 2 });
+      const phase = rng() * Math.PI * 2, heading = rng() * Math.PI * 2;
+      root.rotation.y = heading;
+      creatures.push({
+        species, root, body, appendages, home: site, phase, heading,
+        near: false, returningHome: false, moveSpeed: 0, visualY: site.y,
+      });
     }
   }
 
@@ -189,7 +194,12 @@ export function createCreatures(world) {
       const p = root.position, time = elapsedSeconds + phase;
       const dx = (player?.x ?? -100) - p.x, dz = (player?.z ?? -100) - p.z;
       const distance = Math.hypot(dx, dz);
-      const near = distance < 5 && Math.abs((player?.y ?? -100) - p.y) < 6;
+      const near = distance < (creature.near ? 6 : 5) && Math.abs((player?.y ?? -100) - p.y) < (creature.near ? 7 : 6);
+      creature.near = near;
+      const homeDistance = Math.hypot(p.x - home.x, p.z - home.z);
+      // Separate arrival/departure thresholds prevent frame-by-frame direction reversals.
+      if (homeDistance > 7) creature.returningHome = true;
+      else if (homeDistance < 3) creature.returningHome = false;
       let vx = Math.sin(creature.heading + Math.sin(time * 0.35) * 0.65);
       let vz = Math.cos(creature.heading + Math.sin(time * 0.35) * 0.65);
       let speed = species.speed;
@@ -207,14 +217,19 @@ export function createCreatures(world) {
         vz = home.z + Math.cos(angle) * radius - p.z;
         const length = Math.hypot(vx, vz);
         if (length > 1) { vx /= length; vz /= length; }
-      } else if (Math.hypot(p.x - home.x, p.z - home.z) > 7) {
-        const length = Math.hypot(home.x - p.x, home.z - p.z);
-        vx = (home.x - p.x) / length;
-        vz = (home.z - p.z) / length;
+      } else if (creature.returningHome) {
+        vx = (home.x - p.x) / homeDistance;
+        vz = (home.z - p.z) / homeDistance;
       }
       if (species.behavior === 'graze' && near) speed = 0;
       if (species.behavior === 'sleep') speed *= near ? 1 : Math.max(0, Math.sin(time * 0.3) - 0.7);
       if (species.behavior === 'hop') speed *= Math.max(0, Math.sin(time * 5));
+      const desiredSpeed = speed * Math.hypot(vx, vz);
+      creature.moveSpeed += (desiredSpeed - creature.moveSpeed) * (1 - Math.exp(-8 * dt));
+      if (desiredSpeed > 0.01) {
+        const turn = Math.atan2(vx, vz) - root.rotation.y;
+        root.rotation.y += clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -6 * dt, 6 * dt);
+      }
 
       const floor = support(world, p.x, p.z);
       const restingY = floor === null ? p.y : floor + (species.flight || 0);
@@ -230,6 +245,8 @@ export function createCreatures(world) {
           const nextFloor = support(world, x, z);
           if (nextFloor !== null && clear(world, x, nextFloor + (species.flight || 0), z)) {
             p.set(x, nextFloor + (species.flight || 0), z);
+            creature.visualY = p.y;
+            creature.moveSpeed = 0;
             root.visible = true;
             break;
           }
@@ -238,17 +255,23 @@ export function createCreatures(world) {
       }
       root.visible = true;
       p.y = currentY;
-      const x = p.x + vx * speed * dt, z = p.z + vz * speed * dt;
+      const x = p.x + Math.sin(root.rotation.y) * creature.moveSpeed * dt;
+      const z = p.z + Math.cos(root.rotation.y) * creature.moveSpeed * dt;
       const nextFloor = support(world, x, z);
       const nextY = nextFloor === null ? null : nextFloor + (species.flight || 0) + bob;
       if (nextY !== null && Math.abs(nextY - p.y) <= 1.01 && clear(world, x, nextY, z)) {
         p.set(x, nextY, z);
-      } else creature.heading += dt * 3;
-      if (speed > 0.01) root.rotation.y = Math.atan2(vx, vz);
+      } else {
+        creature.moveSpeed = 0;
+        creature.heading += dt * 3;
+      }
+      if (Math.abs(p.y - creature.visualY) > 2) creature.visualY = p.y;
+      creature.visualY += (p.y - creature.visualY) * (1 - Math.exp(-12 * dt));
+      if (creature.visualY > p.y && !clear(world, p.x, creature.visualY, p.z)) creature.visualY = p.y;
       const bounce = species.behavior === 'hop' ? Math.max(0, Math.sin(time * 5)) * 0.35 :
         species.behavior === 'bounce' ? Math.abs(Math.sin(time * 3)) * (near ? 0.45 : 0.22) : 0;
-      // Animation stays inside the same collision envelope, including under overhangs.
-      body.position.y = appendages.position.y = bounce;
+      // Smooth the model over steps while the logical position remains terrain-supported.
+      body.position.y = appendages.position.y = creature.visualY - p.y + bounce;
       appendages.rotation.z = Math.sin(time * (species.flight ? 7 : 5)) * (species.flight ? 0.13 : 0.05);
       body.rotation.x = species.behavior === 'sleep' ? Math.sin(time * (near ? 3 : 0.6)) * 0.07 : 0;
       if (species.behavior === 'bounce') body.scale.set(1 + bounce * 0.15, 1 - bounce * 0.18, 1 + bounce * 0.15);

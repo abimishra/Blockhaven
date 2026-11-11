@@ -1,0 +1,282 @@
+import * as THREE from 'three';
+import { HEIGHT, SIZE, indexOf, random } from './world.js';
+
+const SPECIES = [
+  { name: 'Wispuff', trait: 'Curious cloud — drifts closer to say hello', behavior: 'curious', color: '#daeaf3', accent: '#a8bedf', flight: 2.6, speed: 0.9 },
+  { name: 'Mosskip', trait: 'Shy moss hopper — bounds away gently', behavior: 'hop', color: '#76964a', accent: '#c4da78', speed: 1.8 },
+  { name: 'Pebblefold', trait: 'Patient shell grazer — pauses beside visitors', behavior: 'graze', color: '#c39d75', accent: '#7b8886', speed: 0.25 },
+  { name: 'Glimmerloom', trait: 'Lantern flier — circles its favorite spot', behavior: 'orbit', color: '#f5cb6a', accent: '#b5cbe6', flight: 2.1, speed: 0.9 },
+  { name: 'Drowsprig', trait: 'Sleepy root walker — wakes with a little nod', behavior: 'sleep', color: '#aa7953', accent: '#98b76b', speed: 0.3 },
+  { name: 'Cinderibbon', trait: 'Warm-colored ribbon bird — dances in widening circles', behavior: 'circle', color: '#e59163', accent: '#f4cf77', flight: 3.2, speed: 1.2 },
+  { name: 'Bramblebit', trait: 'Timid bramble critter — scurries away from company', behavior: 'flee', color: '#936a91', accent: '#b8c17a', speed: 2.3 },
+  { name: 'Tidejelly', trait: 'Shore-loving jelly — bounces higher to greet you', behavior: 'bounce', color: '#79c5c6', accent: '#c0eee0', speed: 0.55 },
+];
+
+const RADIUS = 1;
+const BODY_HEIGHT = 2.05;
+const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
+
+// Natural trees are obstacles, not ground. Explicitly placed timber/leaves still count.
+function ground(world, x, z) {
+  x = Math.floor(x);
+  z = Math.floor(z);
+  for (let y = HEIGHT - 1; y >= 0; y--) {
+    const block = world.get(x, y, z);
+    if (block && (!(block === 5 || block === 6) || world.edits?.has(indexOf(x, y, z)))) return y + 1;
+  }
+  return null;
+}
+
+function support(world, x, z) {
+  const heights = [];
+  for (const dx of [-RADIUS, RADIUS]) for (const dz of [-RADIUS, RADIUS]) {
+    const height = ground(world, x + dx, z + dz);
+    if (height === null) return null;
+    heights.push(height);
+  }
+  const center = ground(world, x, z);
+  return center === null ? null : Math.max(center, ...heights);
+}
+
+function clear(world, x, y, z) {
+  if (x < RADIUS || z < RADIUS || x > SIZE - RADIUS || z > SIZE - RADIUS ||
+      y < 1 || y + BODY_HEIGHT >= HEIGHT) return false;
+  for (let ix = Math.floor(x - RADIUS); ix <= Math.floor(x + RADIUS); ix++)
+    for (let iz = Math.floor(z - RADIUS); iz <= Math.floor(z + RADIUS); iz++)
+      for (let iy = Math.floor(y + 0.02); iy <= Math.floor(y + BODY_HEIGHT); iy++)
+        if (world.get(ix, iy, iz)) return false;
+  return true;
+}
+
+function mergedBoxes(boxes) {
+  const positions = [], normals = [], colors = [];
+  for (const [x, y, z, width, height, depth, hex] of boxes) {
+    const indexed = new THREE.BoxGeometry(width, height, depth);
+    const box = indexed.toNonIndexed();
+    box.translate(x, y, z);
+    const color = new THREE.Color(hex);
+    positions.push(...box.attributes.position.array);
+    normals.push(...box.attributes.normal.array);
+    for (let i = 0; i < box.attributes.position.count; i++) colors.push(color.r, color.g, color.b);
+    indexed.dispose();
+    box.dispose();
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function model(species) {
+  const c = species.color, a = species.accent;
+  const boxes = [], moving = [];
+  const box = (x, y, z, w, h, d, color = c) => boxes.push([x, y, z, w, h, d, color]);
+  const limb = (x, y, z, w, h, d, color = a) => moving.push([x, y, z, w, h, d, color]);
+  let faceY = 0.8, faceZ = 0.46;
+  switch (species.behavior) {
+    case 'curious':
+      box(0, 0.9, 0, 1, 0.65, 0.85);
+      box(-0.5, 0.82, 0, 0.4, 0.4, 0.6);
+      box(0.5, 0.98, 0, 0.4, 0.45, 0.6);
+      for (const x of [-0.38, 0, 0.38]) limb(x, 0.28, -0.25, 0.15, 0.7, 0.15);
+      faceY = 0.98;
+      break;
+    case 'hop':
+      box(0, 0.65, 0, 0.8, 0.7, 0.8);
+      box(-0.27, 1.25, 0, 0.2, 0.65, 0.22, a);
+      box(0.27, 1.18, 0, 0.2, 0.5, 0.22, a);
+      for (const x of [-0.4, 0.4]) limb(x, 0.18, 0.1, 0.35, 0.3, 0.65);
+      break;
+    case 'graze':
+      box(0, 0.67, -0.12, 1.2, 0.8, 1.1, a);
+      box(0, 1.1, -0.12, 0.7, 0.2, 0.65, c);
+      box(0, 0.43, 0.57, 0.5, 0.4, 0.5);
+      for (const x of [-0.4, 0.4]) for (const z of [-0.4, 0.35]) limb(x, 0.16, z, 0.23, 0.3, 0.25, c);
+      faceY = 0.48; faceZ = 0.84;
+      break;
+    case 'orbit':
+      box(0, 0.85, 0, 0.55, 1.05, 0.55);
+      box(0, 1.43, 0, 0.8, 0.16, 0.8, a);
+      box(0, 0.24, 0, 0.18, 0.25, 0.18, a);
+      for (const x of [-0.53, 0.53]) limb(x, 1.03, 0, 0.5, 0.12, 0.45);
+      faceZ = 0.3;
+      break;
+    case 'sleep':
+      box(0, 0.82, 0, 0.65, 1.05, 0.65);
+      box(0, 1.4, 0, 1.1, 0.3, 0.85, a);
+      box(-0.28, 1.62, 0, 0.4, 0.15, 0.4, a);
+      for (const x of [-0.4, 0.4]) limb(x, 0.2, 0, 0.45, 0.35, 0.6, c);
+      faceY = 0.95; faceZ = 0.35;
+      break;
+    case 'circle':
+      box(0, 0.85, 0, 0.5, 0.55, 0.85);
+      box(0, 1.02, 0.53, 0.28, 0.2, 0.3, a);
+      box(0, 0.66, -0.64, 0.18, 0.18, 0.6, a);
+      for (const x of [-0.52, 0.52]) limb(x, 0.95, -0.05, 0.65, 0.13, 0.75);
+      faceY = 1.08; faceZ = 0.45;
+      break;
+    case 'flee':
+      box(0, 0.6, 0, 0.85, 0.65, 1);
+      for (const x of [-0.3, 0, 0.3]) box(x, 1.02, -0.15, 0.17, 0.4, 0.45, a);
+      for (const x of [-0.4, 0.4]) for (const z of [-0.3, 0.3]) limb(x, 0.17, z, 0.18, 0.3, 0.2);
+      faceY = 0.67; faceZ = 0.53;
+      break;
+    case 'bounce':
+      box(0, 0.55, 0, 1.1, 0.65, 1);
+      box(0, 0.95, 0, 0.75, 0.2, 0.7, a);
+      for (const x of [-0.35, 0, 0.35]) limb(x, 0.13, 0, 0.22, 0.22, 0.7);
+      faceY = 0.65; faceZ = 0.53;
+      break;
+  }
+  for (const x of [-0.15, 0.15]) {
+    box(x, faceY, faceZ, 0.19, 0.19, 0.06, '#fff5dd');
+    box(x, faceY, faceZ + 0.04, 0.085, 0.105, 0.035, '#293442');
+  }
+  return [mergedBoxes(boxes), mergedBoxes(moving)];
+}
+
+export function createCreatures(world) {
+  const group = new THREE.Group();
+  group.name = 'Friendly creatures';
+  const rng = random((world.seed ^ 0x63d72af1) >>> 0);
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const glow = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#6f4a19', emissiveIntensity: 0.3 });
+  const geometries = [], creatures = [];
+  let disposed = false;
+
+  for (const species of SPECIES) {
+    const parts = model(species);
+    geometries.push(...parts);
+    for (let individual = 0; individual < 2; individual++) {
+      let site = null;
+      const welcome = individual === 0 && (species.behavior === 'curious' || species.behavior === 'graze');
+      for (let attempt = 0; attempt < 400; attempt++) {
+        const nearSpawn = welcome && attempt < 300;
+        const angle = rng() * Math.PI * 2;
+        const radius = 4.25 + rng() * 0.5;
+        const x = nearSpawn ? SIZE / 2 + 0.5 + Math.cos(angle) * radius : 2 + rng() * (SIZE - 4);
+        const z = nearSpawn ? SIZE / 2 + 0.5 + Math.sin(angle) * radius : 2 + rng() * (SIZE - 4);
+        const floor = support(world, x, z);
+        if (floor === null) continue;
+        const y = floor + (species.flight || 0);
+        if (!clear(world, x, y, z)) continue;
+        if (species.behavior === 'bounce' && attempt < 300 && world.get(Math.floor(x), floor - 1, Math.floor(z)) !== 4) continue;
+        if (creatures.some(other => Math.hypot(x - other.root.position.x, z - other.root.position.z) < 3)) continue;
+        site = { x, y, z };
+        break;
+      }
+      if (!site) continue;
+      const root = new THREE.Group();
+      root.name = species.name;
+      root.userData = { name: species.name, trait: species.trait };
+      root.position.set(site.x, site.y, site.z);
+      const skin = species.flight && species.behavior !== 'curious' ? glow : material;
+      const body = new THREE.Mesh(parts[0], skin);
+      const appendages = new THREE.Mesh(parts[1], skin);
+      root.add(body, appendages);
+      group.add(root);
+      creatures.push({ species, root, body, appendages, home: site, phase: rng() * Math.PI * 2, heading: rng() * Math.PI * 2 });
+    }
+  }
+
+  function update(dt, elapsedSeconds, player) {
+    if (disposed || !Number.isFinite(dt) || !Number.isFinite(elapsedSeconds)) return;
+    dt = clamp(dt, 0, 0.1);
+    for (const creature of creatures) {
+      const { species, root, body, appendages, phase, home } = creature;
+      const p = root.position, time = elapsedSeconds + phase;
+      const dx = (player?.x ?? -100) - p.x, dz = (player?.z ?? -100) - p.z;
+      const distance = Math.hypot(dx, dz);
+      const near = distance < 5 && Math.abs((player?.y ?? -100) - p.y) < 6;
+      let vx = Math.sin(creature.heading + Math.sin(time * 0.35) * 0.65);
+      let vz = Math.cos(creature.heading + Math.sin(time * 0.35) * 0.65);
+      let speed = species.speed;
+      const shy = species.behavior === 'hop' || species.behavior === 'flee';
+      if (near && (shy || species.behavior === 'curious')) {
+        const sign = shy ? -1 : 1;
+        vx = sign * dx / (distance || 1);
+        vz = sign * dz / (distance || 1);
+        if (!shy && distance < 2) speed = 0;
+        if (shy) speed *= 1.5;
+      } else if (species.behavior === 'orbit' || species.behavior === 'circle') {
+        const angle = time * (species.behavior === 'circle' ? 0.7 : 0.45);
+        const radius = species.behavior === 'circle' && near ? 4 : 2.5;
+        vx = home.x + Math.sin(angle) * radius - p.x;
+        vz = home.z + Math.cos(angle) * radius - p.z;
+        const length = Math.hypot(vx, vz);
+        if (length > 1) { vx /= length; vz /= length; }
+      } else if (Math.hypot(p.x - home.x, p.z - home.z) > 7) {
+        const length = Math.hypot(home.x - p.x, home.z - p.z);
+        vx = (home.x - p.x) / length;
+        vz = (home.z - p.z) / length;
+      }
+      if (species.behavior === 'graze' && near) speed = 0;
+      if (species.behavior === 'sleep') speed *= near ? 1 : Math.max(0, Math.sin(time * 0.3) - 0.7);
+      if (species.behavior === 'hop') speed *= Math.max(0, Math.sin(time * 5));
+
+      const floor = support(world, p.x, p.z);
+      const restingY = floor === null ? p.y : floor + (species.flight || 0);
+      const bob = species.flight ? Math.sin(time * 2) * 0.14 : 0;
+      const currentY = restingY + bob;
+      // Re-sample edited terrain every frame, and recover if a new block encloses us.
+      if (floor === null || !clear(world, p.x, currentY, p.z)) {
+        root.visible = false;
+        for (let attempt = 0; attempt < 32; attempt++) {
+          const angle = attempt * 2.4, radius = 1 + attempt * 0.18;
+          const x = clamp(p.x + Math.cos(angle) * radius, RADIUS, SIZE - RADIUS);
+          const z = clamp(p.z + Math.sin(angle) * radius, RADIUS, SIZE - RADIUS);
+          const nextFloor = support(world, x, z);
+          if (nextFloor !== null && clear(world, x, nextFloor + (species.flight || 0), z)) {
+            p.set(x, nextFloor + (species.flight || 0), z);
+            root.visible = true;
+            break;
+          }
+        }
+        continue;
+      }
+      root.visible = true;
+      p.y = currentY;
+      const x = p.x + vx * speed * dt, z = p.z + vz * speed * dt;
+      const nextFloor = support(world, x, z);
+      const nextY = nextFloor === null ? null : nextFloor + (species.flight || 0) + bob;
+      if (nextY !== null && Math.abs(nextY - p.y) <= 1.01 && clear(world, x, nextY, z)) {
+        p.set(x, nextY, z);
+      } else creature.heading += dt * 3;
+      if (speed > 0.01) root.rotation.y = Math.atan2(vx, vz);
+      const bounce = species.behavior === 'hop' ? Math.max(0, Math.sin(time * 5)) * 0.35 :
+        species.behavior === 'bounce' ? Math.abs(Math.sin(time * 3)) * (near ? 0.45 : 0.22) : 0;
+      // Animation stays inside the same collision envelope, including under overhangs.
+      body.position.y = appendages.position.y = bounce;
+      appendages.rotation.z = Math.sin(time * (species.flight ? 7 : 5)) * (species.flight ? 0.13 : 0.05);
+      body.rotation.x = species.behavior === 'sleep' ? Math.sin(time * (near ? 3 : 0.6)) * 0.07 : 0;
+      if (species.behavior === 'bounce') body.scale.set(1 + bounce * 0.15, 1 - bounce * 0.18, 1 + bounce * 0.15);
+    }
+  }
+
+  function getNearby(player) {
+    if (disposed || !player) return null;
+    let closest = null, distance = 6;
+    for (const { root, species } of creatures) {
+      if (!root.visible) continue;
+      const next = Math.hypot(root.position.x - player.x, root.position.y + 0.7 - player.y, root.position.z - player.z);
+      if (next < distance) {
+        closest = { name: species.name, trait: species.trait };
+        distance = next;
+      }
+    }
+    return closest;
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    for (const geometry of geometries) geometry.dispose();
+    material.dispose();
+    glow.dispose();
+    group.clear();
+  }
+
+  return { group, update, getNearby, dispose };
+}

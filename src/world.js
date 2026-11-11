@@ -1,17 +1,9 @@
+import { BLOCKS, doorId, doorInfo, blockBounds } from './blocks.js';
+export { BLOCKS, DOOR, doorId, doorInfo, blockBounds } from './blocks.js';
+
 export const SIZE = 64;
 export const HEIGHT = 40;
 export const CHUNK = 16;
-export const BLOCKS = [
-  null,
-  { name: 'Grass', color: '#91b85c' },
-  { name: 'Earth', color: '#a77954' },
-  { name: 'Stone', color: '#98a3a2' },
-  { name: 'Sand', color: '#e5d3a0' },
-  { name: 'Timber', color: '#b58a57' },
-  { name: 'Leaves', color: '#5e9255' },
-  { name: 'Brick', color: '#bd7961' },
-  { name: 'Marble', color: '#dfddd1' },
-];
 export const indexOf = (x, y, z) => x + SIZE * (z + SIZE * y);
 export const inBounds = (x, y, z) => x >= 0 && z >= 0 && y >= 0 && x < SIZE && z < SIZE && y < HEIGHT;
 
@@ -35,11 +27,44 @@ export class World {
     return inBounds(x, y, z) ? this.blocks[indexOf(x, y, z)] : 0;
   }
   set(x, y, z, block) {
-    if (!inBounds(x, y, z) || y === 0 || !Number.isInteger(block) || block < 0 || block >= BLOCKS.length) return false;
+    if (![x, y, z].every(Number.isInteger) || !inBounds(x, y, z) || y === 0 || !Number.isInteger(block) || block < 0 || block >= BLOCKS.length) return false;
     const i = indexOf(x, y, z);
     this.blocks[i] = block;
     this.edits.set(i, block);
     return true;
+  }
+  placeDoor(x, y, z, orientation, player) {
+    if (![x, y, z, orientation].every(Number.isInteger) || orientation < 0 || orientation > 3 || y <= 0 || !inBounds(x, y + 1, z)) return { error: 'A door needs two blocks of space within the island.' };
+    if (this.get(x, y, z) || this.get(x, y + 1, z)) return { error: 'Clear two blocks of space for the door.' };
+    if (!this.get(x, y - 1, z) || doorInfo(this.get(x, y - 1, z))) return { error: 'Place the door on a solid floor.' };
+    const lower = doorId(orientation);
+    if (intersectsPlayer(x, y, z, player, lower) || intersectsPlayer(x, y + 1, z, player, lower)) return { error: 'Step back to leave room for the door.' };
+    this.set(x, y, z, lower);
+    this.set(x, y + 1, z, lower + 1);
+    return { cells: [[x, y, z], [x, y + 1, z]] };
+  }
+  toggleDoor(x, y, z, player) {
+    const info = doorInfo(this.get(x, y, z));
+    if (!info) return { error: 'Aim at a nearby door to open or close it.' };
+    const bottom = y - Number(info.upper);
+    const lower = doorId(info.orientation, info.open);
+    if (this.get(x, bottom, z) !== lower || this.get(x, bottom + 1, z) !== lower + 1) return { error: 'This door is incomplete. Mine it and place it again.' };
+    const next = doorId(info.orientation, !info.open);
+    if (intersectsPlayer(x, bottom, z, player, next) || intersectsPlayer(x, bottom + 1, z, player, next)) return { error: 'Step away from the door before moving it.' };
+    this.set(x, bottom, z, next);
+    this.set(x, bottom + 1, z, next + 1);
+    return { cells: [[x, bottom, z], [x, bottom + 1, z]] };
+  }
+  mine(x, y, z) {
+    const id = this.get(x, y, z);
+    if (!id) return { error: 'Aim at a nearby block first.' };
+    if (y === 0) return { error: 'The foundation of the island cannot be mined.' };
+    const info = doorInfo(id);
+    const cells = info ? [[x, y - Number(info.upper), z], [x, y - Number(info.upper) + 1, z]] : [[x, y, z]];
+    const above = doorInfo(this.get(x, y + 1, z));
+    if (!info && above && !above.upper) cells.push([x, y + 1, z], [x, y + 2, z]);
+    for (const cell of cells) this.set(...cell, 0);
+    return { cells };
   }
   surface(x, z) {
     for (let y = HEIGHT - 1; y >= 0; y--) if (this.get(x, y, z)) return y;
@@ -67,8 +92,8 @@ export class World {
       }
     }
   }
-  serialize(player) {
-    return JSON.stringify({ version: 1, seed: this.seed, edits: [...this.edits], player });
+  serialize(player, builder) {
+    return JSON.stringify({ version: 1, seed: this.seed, edits: [...this.edits], player, builder });
   }
   static restore(text) {
     const data = JSON.parse(text);
@@ -80,18 +105,27 @@ export class World {
     if (!p || !['x', 'y', 'z', 'yaw', 'pitch'].every(key => typeof p[key] === 'number' && Number.isFinite(p[key])) || p.x < 0.3 || p.x > SIZE - 0.3 || p.z < 0.3 || p.z > SIZE - 0.3 || p.y < 1 || p.y > HEIGHT + 4 || Math.abs(p.pitch) > Math.PI / 2 || Math.abs(p.yaw) > 1e6) throw new Error('The world contains an invalid player position.');
     const world = new World(data.seed);
     for (const [i, block] of data.edits) { world.blocks[i] = block; world.edits.set(i, block); }
-    return { world, player: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch } };
+    for (const [i, block] of world.edits) {
+      const info = doorInfo(block);
+      if (!info) continue;
+      const other = i + (info.upper ? -1 : 1) * SIZE * SIZE;
+      if (world.blocks[other] !== doorId(info.orientation, info.open, !info.upper)) throw new Error('The world contains an incomplete door.');
+    }
+    const builder = data.builder === undefined ? { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false } : data.builder;
+    if (!builder || !Array.isArray(builder.slots) || builder.slots.length !== 8 || !builder.slots.every(id => Number.isInteger(id) && id > 0 && BLOCKS[id] && BLOCKS[id].inventory !== false) || !Number.isInteger(builder.active) || builder.active < 0 || builder.active > 7 || typeof builder.flying !== 'boolean') throw new Error('The world contains invalid builder controls.');
+    return { world, player: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch }, builder: { slots: [...builder.slots], active: builder.active, flying: builder.flying } };
   }
 }
-export function intersectsPlayer(x, y, z, player) {
-  return x < player.x + 0.3 && x + 1 > player.x - 0.3 && z < player.z + 0.3 && z + 1 > player.z - 0.3 && y < player.y + 1.75 && y + 1 > player.y;
+export function intersectsPlayer(x, y, z, player, block = 1) {
+  const bounds = blockBounds(block);
+  return bounds && x + bounds.min[0] < player.x + 0.3 && x + bounds.max[0] > player.x - 0.3 && z + bounds.min[2] < player.z + 0.3 && z + bounds.max[2] > player.z - 0.3 && y + bounds.min[1] < player.y + 1.75 && y + bounds.max[1] > player.y;
 }
 export function collides(world, player) {
   if (player.x < 0.3 || player.z < 0.3 || player.x > SIZE - 0.3 || player.z > SIZE - 0.3 || player.y < 1) return true;
   for (let x = Math.floor(player.x - 0.3); x <= Math.floor(player.x + 0.3); x++)
     for (let y = Math.floor(player.y); y <= Math.floor(player.y + 1.75); y++)
       for (let z = Math.floor(player.z - 0.3); z <= Math.floor(player.z + 0.3); z++)
-        if (world.get(x, y, z)) return true;
+        if (intersectsPlayer(x, y, z, player, world.get(x, y, z))) return true;
   return false;
 }
 export function spawn(world) {
@@ -106,7 +140,25 @@ export function raycast(world, origin, direction, reach = 6) {
   const distance = direction.map((v, i) => v === 0 ? Infinity : ((v > 0 ? cell[i] + 1 : cell[i]) - origin[i]) / v);
   let normal = [0, 0, 0], traveled = 0;
   while (traveled <= reach) {
-    if (world.get(...cell)) return { cell: [...cell], normal };
+    const block = world.get(...cell);
+    if (block) {
+      if (!doorInfo(block)) return { cell: [...cell], normal };
+      const bounds = blockBounds(block);
+      let near = -Infinity, far = Infinity, face = [0, 0, 0], misses = false;
+      for (let axis = 0; axis < 3; axis++) {
+        const low = cell[axis] + bounds.min[axis], high = cell[axis] + bounds.max[axis];
+        if (direction[axis] === 0) {
+          if (origin[axis] < low || origin[axis] > high) misses = true;
+          continue;
+        }
+        const a = (low - origin[axis]) / direction[axis], b = (high - origin[axis]) / direction[axis];
+        if (Math.min(a, b) > near) {
+          near = Math.min(a, b); face = [0, 0, 0]; face[axis] = -Math.sign(direction[axis]);
+        }
+        far = Math.min(far, Math.max(a, b));
+      }
+      if (!misses && far >= Math.max(0, near) && Math.max(0, near) <= reach) return { cell: [...cell], normal: face };
+    }
     const axis = distance[0] <= distance[1] && distance[0] <= distance[2] ? 0 : distance[1] <= distance[2] ? 1 : 2;
     traveled = distance[axis];
     if (!Number.isFinite(traveled)) break;

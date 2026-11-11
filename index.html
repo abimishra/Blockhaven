@@ -21,17 +21,19 @@
       </header>
       <div id="crosshair" aria-hidden="true"><i></i><b></b></div>
       <div id="target-label"></div>
+      <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span>THE WILDS</span><small id="coordinates"></small></div>
       <div id="creature-label" role="status"></div>
       <div id="look-zone" aria-label="Drag to look around"></div>
       <div id="joystick" aria-label="Drag to move"><div id="stick"></div></div>
       <div class="touch-actions">
-        <button id="jump" aria-label="Jump">↑<small>JUMP</small></button>
+        <div><button id="jump" aria-label="Jump">↑<small>JUMP</small></button><button id="descend" aria-label="Lower one block" hidden>↓<small>DOWN</small></button></div>
         <div><button id="mine">−<small>MINE</small></button><button id="place">+<small>BUILD</small></button></div>
       </div>
       <footer class="bottom-bar">
+        <div class="builder-toolbar"><button id="inventory-toggle">▦ Blocks</button><span id="active-block">Grass</span><button id="flight-toggle" aria-pressed="false">Fly: off</button></div>
         <div id="hotbar" role="toolbar" aria-label="Building blocks"></div>
-        <div class="desktop-hint">W A S D <span>move</span> &nbsp; SPACE <span>jump</span> &nbsp; CLICK <span>mine</span> &nbsp; RIGHT CLICK <span>build</span></div>
+        <div class="desktop-hint">WASD <span>move</span> &nbsp; B <span>blocks</span> &nbsp; F <span>fly</span> &nbsp; E <span>door</span> &nbsp; SPACE / SHIFT <span>up / down in flight</span></div>
         <div class="touch-hint">Thumbstick to move · Drag right to look · Tap − to mine or + to build</div>
       </footer>
     </div>

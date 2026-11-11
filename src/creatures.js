@@ -151,8 +151,13 @@ export function createCreatures(world) {
     geometries.push(...parts);
     for (let individual = 0; individual < 2; individual++) {
       let site = null;
+      const welcome = individual === 0 && (species.behavior === 'curious' || species.behavior === 'graze');
       for (let attempt = 0; attempt < 400; attempt++) {
-        const x = 2 + rng() * (SIZE - 4), z = 2 + rng() * (SIZE - 4);
+        const nearSpawn = welcome && attempt < 300;
+        const angle = rng() * Math.PI * 2;
+        const radius = 4.25 + rng() * 0.5;
+        const x = nearSpawn ? SIZE / 2 + 0.5 + Math.cos(angle) * radius : 2 + rng() * (SIZE - 4);
+        const z = nearSpawn ? SIZE / 2 + 0.5 + Math.sin(angle) * radius : 2 + rng() * (SIZE - 4);
         const floor = support(world, x, z);
         if (floor === null) continue;
         const y = floor + (species.flight || 0);

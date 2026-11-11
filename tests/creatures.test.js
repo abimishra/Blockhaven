@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCreatures } from '../src/creatures.js';
-import { World, SIZE, HEIGHT, indexOf } from '../src/world.js';
+import { World, SIZE, HEIGHT, indexOf, spawn } from '../src/world.js';
 
 function flatWorld() {
   const world = new World(12345);
@@ -31,6 +31,21 @@ test('seeded spawning fits terrain, avoids natural trees, and uses a small mesh 
   }
   a.dispose();
   b.dispose();
+});
+
+test('a couple of different friendly creatures welcome players near center spawn', () => {
+  for (const seed of [271828, 12345, 0, 4294967295]) {
+    const world = new World(seed);
+    const manager = createCreatures(world);
+    const player = spawn(world);
+    const nearby = manager.group.children.filter(root => {
+      const distance = Math.hypot(root.position.x - player.x, root.position.z - player.z);
+      return distance >= 4 && distance <= 10;
+    });
+    assert.ok(new Set(nearby.map(root => root.name)).size >= 2, `seed ${seed} needs a welcome pair`);
+    assert.ok(manager.getNearby({ x: player.x, y: player.y, z: player.z }), `seed ${seed} needs a discoverable label`);
+    manager.dispose();
+  }
 });
 
 test('curious clouds approach, shy brambles flee, and grazers pause for visitors', () => {

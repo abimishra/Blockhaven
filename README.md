@@ -48,19 +48,33 @@ Offline readiness refers to game assets; worlds are saved separately on this dev
 
 ## Controls
 
+Touchscreen controls are the default, including in browsers that do not report
+the iPad's touch capabilities correctly. **No keyboard is required.** In the
+menu, use **Controls → Keyboard + mouse** for the desktop layout and mouse
+capture. Switch back to **Touchscreen (iPad)** at any time from the menu.
+Keyboard shortcuts remain available with either layout.
+
 | Action | iPad | Desktop |
 | --- | --- | --- |
 | Move | Left thumbstick | WASD / arrow keys |
 | Look | Drag the right side of the screen | Mouse (click Enter to capture) |
 | Jump | ↑ | Space |
-| Mine | − | Left click |
-| Build | + | Right click |
+| Mine | Tap − once | Left click |
+| Build | Tap + once | Right click |
 | Select block | Tap hotbar | 1–8 / mouse wheel |
 | Pause | II | Escape / II |
 | Run | — | Shift |
 
 If pointer capture is unavailable, click and drag to look; a click without
 dragging mines a block. Right click still builds.
+
+Mining, building and jumping are single-press actions, not hold-to-repeat.
+Touch buttons highlight while pressed. Movement, looking and action buttons
+use independent fingers, so you can move and look or jump simultaneously.
+Lifting/canceling a finger or opening the menu clears the active controls.
+Your blocky hand and pickaxe are visible in first person, with a swing for
+each mine/build tap or mouse click and a gentle movement bob. The held tool is
+drawn separately from the world so nearby blocks do not hide it.
 
 Aim the center crosshair at a block within six blocks. Building uses its aimed
 face. Blocks cannot be placed inside the player, and the bottom foundation
@@ -70,6 +84,29 @@ Use Graphics → Battery saver on older iPads.
 World changes and player position save every three seconds, when pausing, and
 when leaving the page. The menu provides JSON export/import and a confirmed
 New world action. Saves are local, not synced to GitHub or another device.
+
+## Friendly wildlife
+
+The island has eight original creature species with distinct blocky silhouettes,
+movement patterns and personalities, including curious floaters, shy hoppers,
+slow grazers and glowing fliers. Walk nearby to see a creature's name and trait.
+They are part of creative play: no attacks, player damage, explosions or damage
+to your buildings. Survival systems are not included.
+
+| Creature | Personality |
+| --- | --- |
+| Wispuff | A curious floating spirit that approaches you |
+| Mosskip | A shy hopper that bounds away |
+| Pebblefold | A slow grazer that stops for a rest |
+| Glimmerloom | A glowing flier that orbits its home |
+| Drowsprig | A sleepy, nodding wanderer |
+| Cinderibbon | A circling sky creature |
+| Bramblebit | A timid critter that scurries away |
+| Tidejelly | A bouncing shoreline dweller |
+
+Creatures roam while you play and pause when the menu is open. Their procedural
+starting positions are seeded; their roaming positions are not saved and reset
+when reloading, importing or creating a world. Your terrain edits still save.
 
 ## GitHub deployment
 
@@ -107,6 +144,8 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 
 - `src/world.js`: deterministic terrain, validated save format, collision and ray traversal.
 - `src/main.js`: Three.js chunk meshes, fixed-step physics, controls, saving and offline status.
+- `src/creatures.js`: original friendly wildlife, local steering and nearby trait labels.
+- `src/held-tool.js`: first-person pickaxe, action swing and responsive overlay framing.
 - `vite.config.js`: generates the versioned, precached production service worker.
 - `scripts/icons.mjs`: generates original PNG home-screen icons without extra dependencies.
 - `tests/world.test.js`: world round trips, validation, ray traversal and collision.

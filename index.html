@@ -12,7 +12,7 @@
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>Blockhaven - Your own little world</title>
   </head>
-  <body>
+  <body class="touch">
     <canvas id="world" aria-label="Blockhaven 3D world"></canvas>
     <div id="hud" hidden>
       <header class="topbar">
@@ -22,6 +22,7 @@
       <div id="crosshair" aria-hidden="true"><i></i><b></b></div>
       <div id="target-label"></div>
       <div class="world-tag"><span class="live-dot"></span> <span>THE WILDS</span><small id="coordinates"></small></div>
+      <div id="creature-label" role="status"></div>
       <div id="look-zone" aria-label="Drag to look around"></div>
       <div id="joystick" aria-label="Drag to move"><div id="stick"></div></div>
       <div class="touch-actions">
@@ -31,7 +32,7 @@
       <footer class="bottom-bar">
         <div id="hotbar" role="toolbar" aria-label="Building blocks"></div>
         <div class="desktop-hint">W A S D <span>move</span> &nbsp; SPACE <span>jump</span> &nbsp; CLICK <span>mine</span> &nbsp; RIGHT CLICK <span>build</span></div>
-        <div class="touch-hint">Left thumb to move · Drag the world to look · Tap a block to select</div>
+        <div class="touch-hint">Thumbstick to move · Drag right to look · Tap − to mine or + to build</div>
       </footer>
     </div>
     <section id="menu" class="overlay">
@@ -39,10 +40,11 @@
         <div class="eyebrow"><span class="live-dot"></span> A LITTLE SPACE TO MAKE YOUR OWN</div>
         <h1>Block<span>haven</span><sup>✦</sup></h1>
         <p class="intro">No quests. No rush. Just you,<br />a wild little island, and endless possibilities.</p>
-        <div class="feature-row"><span>EXPLORE</span><i>·</i><span>BREAK</span><i>·</i><span>BUILD</span></div>
+        <div class="feature-row"><span>EXPLORE</span><i>·</i><span>BUILD</span><i>·</i><span>MEET THE WILDLIFE</span></div>
         <button id="play" class="primary">Enter your world <span>↗</span></button>
-        <p class="controls-note">Touch controls on iPad. Mouse + keyboard on desktop.</p>
+        <p id="controls-note" class="controls-note">Made for touch. No keyboard needed. Tap once to mine or build.</p>
         <div class="menu-divider"></div>
+        <div class="settings-row"><label for="controls">Controls</label><select id="controls"><option value="touch">Touchscreen (iPad)</option><option value="desktop">Keyboard + mouse</option></select></div>
         <div class="settings-row"><label for="sensitivity">Look sensitivity</label><input id="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1" /></div>
         <div class="settings-row"><label for="quality">Graphics</label><select id="quality"><option value="1">Balanced</option><option value="0.75">Battery saver</option><option value="1.5">Crisp</option></select></div>
         <div class="save-actions"><button id="export">Export world</button><button id="import">Import world</button><button id="reset">New world</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>

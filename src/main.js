@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import './style.css';
 import { World, SIZE, HEIGHT, CHUNK, BLOCKS, collides, spawn, raycast, intersectsPlayer, inBounds, random } from './world.js';
+import { createHeldTool } from './held-tool.js';
+import { createCreatures } from './creatures.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -70,6 +72,7 @@ function start() {
   scene.fog = new THREE.Fog(0xa6cbd0, 38, 100);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 125);
   camera.rotation.order = 'YXZ';
+  const heldTool = createHeldTool();
   scene.add(new THREE.HemisphereLight(0xe4f0e2, 0x7d8264, 2.4));
   const sun = new THREE.DirectionalLight(0xffefd0, 2.1);
   sun.position.set(45, 70, 20);
@@ -174,19 +177,30 @@ function start() {
   const selection = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005, 1.005, 1.005)), new THREE.LineBasicMaterial({ color: 0xf6f4ce }));
   selection.visible = false;
   scene.add(selection);
+  let creatures = createCreatures(world);
+  scene.add(creatures.group);
+  let creatureTime = 0;
+  function resetCreatures() {
+    scene.remove(creatures.group);
+    creatures.dispose();
+    creatures = createCreatures(world);
+    creatureTime = 0;
+    scene.add(creatures.group);
+  }
 
   let playing = false, started = false, grounded = false, velocity = 0, selected = 1, dirty = false;
   let sensitivity = 1, target = null, jumpQueued = false;
   const keys = new Set();
   const joystick = { x: 0, y: 0 };
-  const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-  document.body.classList.toggle('touch', touch);
+  const actionPointers = new Map();
+  let touch = true;
   const canvas = $('world');
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * Number($('quality').value));
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
+    heldTool.resize(camera.aspect);
   }
   addEventListener('resize', resize); resize();
   $('quality').addEventListener('change', resize);
@@ -194,10 +208,21 @@ function start() {
   function releaseInput() {
     keys.clear(); joystick.x = joystick.y = 0; jumpQueued = false;
     drag = null; joystickPointer = null;
+    actionPointers.clear();
     $('stick').style.transform = '';
+    document.querySelectorAll('.touch-actions .pressed').forEach(button => button.classList.remove('pressed'));
   }
+  $('controls').addEventListener('change', event => {
+    releaseInput();
+    touch = event.target.value === 'touch';
+    document.body.classList.toggle('touch', touch);
+    $('controls-note').textContent = touch
+      ? 'Made for touch. No keyboard needed. Tap once to mine or build.'
+      : 'WASD to move, Space to jump. Mouse to look, click to mine, right click to build.';
+  });
   function pause() {
     playing = false;
+    heldTool.reset();
     releaseInput();
     $('menu').hidden = false; $('hud').hidden = true;
     $('play').firstChild.textContent = 'Return to your world ';
@@ -281,22 +306,41 @@ function start() {
     $('stick').style.transform = `translate(${x}px,${y}px)`;
   }
   $('joystick').addEventListener('pointerdown', event => {
-    if (joystickPointer !== null) return;
+    if (!playing || event.button !== 0 || joystickPointer !== null) return;
     joystickPointer = event.pointerId;
     $('joystick').setPointerCapture(event.pointerId); moveStick(event);
   });
+  for (const [button, action] of [
+    [$('jump'), () => { jumpQueued = true; }],
+    [$('mine'), () => interact(false)],
+    [$('place'), () => interact(true)],
+  ]) {
+    button.addEventListener('pointerdown', event => {
+      if (!playing || event.button !== 0 || actionPointers.has(button)) return;
+      event.preventDefault();
+      actionPointers.set(button, event.pointerId);
+      button.setPointerCapture(event.pointerId);
+      button.classList.add('pressed');
+      action();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, event => {
+      if (event.pointerId !== actionPointers.get(button)) return;
+      actionPointers.delete(button);
+      button.classList.remove('pressed');
+    });
+  }
   $('joystick').addEventListener('pointermove', event => { if (event.pointerId === joystickPointer) moveStick(event); });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('joystick').addEventListener(type, event => {
     if (event.pointerId !== joystickPointer) return;
     joystickPointer = null; joystick.x = joystick.y = 0; $('stick').style.transform = '';
   });
-  $('jump').addEventListener('pointerdown', event => { event.preventDefault(); if (playing) jumpQueued = true; });
   function findTarget() {
     const direction = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
     return raycast(world, [player.x, player.y + 1.58, player.z], direction.toArray());
   }
   function interact(build) {
     if (!playing) return;
+    heldTool.swing();
     const hit = findTarget();
     if (!hit) { toast('Aim at a nearby block first.'); return; }
     if (build) {
@@ -309,8 +353,6 @@ function start() {
       editBlock(...hit.cell, 0);
     }
   }
-  $('mine').addEventListener('pointerdown', event => { event.preventDefault(); interact(false); });
-  $('place').addEventListener('pointerdown', event => { event.preventDefault(); interact(true); });
   canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
     if (touch) return;
@@ -359,7 +401,7 @@ function start() {
       world = restored.world; player = restored.player;
       if (collides(world, player)) player = spawn(world);
       velocity = 0; saveBlocked = false; dirty = true;
-      rebuildWorld(); save();
+      rebuildWorld(); resetCreatures(); save();
       $('menu-message').textContent = 'World imported.';
     } catch (error) { console.error('Import failed', error); $('menu-message').textContent = `Import failed: ${error.message}`; }
     finally { event.target.value = ''; }
@@ -368,7 +410,7 @@ function start() {
     if (!confirm('Start a new island? This replaces your saved world. Export a backup first if you want to keep it.')) return;
     world = new World(crypto.getRandomValues(new Uint32Array(1))[0]);
     player = spawn(world); velocity = 0; saveBlocked = false; dirty = true;
-    rebuildWorld(); save();
+    rebuildWorld(); resetCreatures(); save();
     $('menu-message').textContent = 'A fresh island is waiting.';
   });
   function physics(dt) {
@@ -394,12 +436,17 @@ function start() {
     if (dx || dz || Math.abs(dy) > 0.001) dirty = true;
   }
   let last = performance.now(), accumulator = 0, hudTick = 0;
+  const previousPosition = new THREE.Vector2(player.x, player.z);
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     if (playing) {
       accumulator += dt;
       while (accumulator >= 1 / 120) { physics(1 / 120); accumulator -= 1 / 120; }
+      creatureTime += dt;
+      creatures.update(dt, creatureTime, player);
+      const moving = Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) > 0.001;
+      heldTool.update(dt, moving);
       camera.position.set(player.x, player.y + 1.58, player.z);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       target = findTarget();
@@ -408,6 +455,8 @@ function start() {
       if (now - hudTick > 150) {
         $('coordinates').textContent = `${Math.floor(player.x)} / ${Math.floor(player.y)} / ${Math.floor(player.z)}`;
         $('target-label').textContent = target ? BLOCKS[world.get(...target.cell)].name : '';
+        const nearby = creatures.getNearby(player);
+        $('creature-label').textContent = nearby ? `${nearby.name} · ${nearby.trait}` : '';
         hudTick = now;
       }
     } else {
@@ -418,7 +467,14 @@ function start() {
       }
     }
     clouds.position.x = Math.sin(now * 0.00002) * 4;
+    previousPosition.set(player.x, player.z);
     renderer.render(scene, camera);
+    if (playing) {
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(heldTool.scene, heldTool.camera);
+      renderer.autoClear = true;
+    }
   }
   renderer.domElement.addEventListener('webglcontextlost', event => {
     event.preventDefault(); pause();

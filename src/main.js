@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import './style.css';
-import { World, SIZE, HEIGHT, CHUNK, BLOCKS, collides, spawn, raycast, intersectsPlayer, inBounds, random } from './world.js';
+import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, spawn, raycast, intersectsPlayer, inBounds, random } from './world.js';
 import { createHeldTool } from './held-tool.js';
 import { createCreatures } from './creatures.js';
+import { createBlockAtlas } from './textures.js';
+import { createInventory } from './inventory.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -52,11 +54,12 @@ async function offlineSetup() {
 function start() {
   let world = new World();
   let player = spawn(world);
+  let builder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
   let saveBlocked = false;
   try {
     const saved = localStorage.getItem(SAVE_KEY);
     if (saved) {
-      ({ world, player } = World.restore(saved));
+      ({ world, player, builder } = World.restore(saved));
       if (collides(world, player)) player = spawn(world);
       $('play').firstChild.textContent = 'Return to your world ';
     }
@@ -78,29 +81,9 @@ function start() {
   sun.position.set(45, 70, 20);
   scene.add(sun);
 
-  const tileCount = 10, tileSize = 16;
-  const atlas = document.createElement('canvas');
-  atlas.width = tileSize * tileCount; atlas.height = tileSize;
-  const ctx = atlas.getContext('2d');
-  const rng = random(9127);
-  const tileColors = ['#91b85c', '#a77954', '#a77954', '#98a3a2', '#e5d3a0', '#b58a57', '#c19b69', '#5e9255', '#bd7961', '#dfddd1'];
-  for (let tile = 0; tile < tileCount; tile++) for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    const color = new THREE.Color(tileColors[tile]);
-    if (tile === 1 && y < 4 + ((x * 7) % 3)) color.set('#82ac55');
-    let variation = 0.84 + rng() * 0.28;
-    if (tile === 5 && (x % 5 === 0 || (x + 1) % 9 === 0)) variation *= 0.78;
-    if (tile === 6 && Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) % 3 < 1) variation *= 0.8;
-    if (tile === 8 && (y % 8 === 0 || (x + (y < 8 ? 0 : 8)) % 16 === 0)) { color.set('#d6bea0'); variation = 0.9; }
-    if (tile === 9 && (x + y * 2) % 17 === 0) variation *= 0.85;
-    color.multiplyScalar(variation);
-    ctx.fillStyle = `#${color.getHexString()}`;
-    ctx.fillRect(tile * 16 + x, y, 1, 1);
-  }
-  const texture = new THREE.CanvasTexture(atlas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestMipmapLinearFilter;
-  const material = new THREE.MeshLambertMaterial({ map: texture, vertexColors: true });
+  const atlas = createBlockAtlas();
+  const material = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true });
+  const glassMaterial = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const faces = [
     { n: [1, 0, 0], v: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
     { n: [-1, 0, 0], v: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
@@ -109,41 +92,55 @@ function start() {
     { n: [0, 0, 1], v: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
     { n: [0, 0, -1], v: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
   ];
-  const tiles = { 2: 2, 3: 3, 4: 4, 6: 7, 7: 8, 8: 9 };
   const chunks = new Map();
   function rebuildChunk(cx, cz) {
     if (cx < 0 || cz < 0 || cx >= SIZE / CHUNK || cz >= SIZE / CHUNK) return;
     const key = `${cx},${cz}`;
     const old = chunks.get(key);
-    if (old) { scene.remove(old); old.geometry.dispose(); }
-    const positions = [], normals = [], uvs = [], colors = [], indices = [];
+    if (old) {
+      scene.remove(old);
+      old.traverse(child => { if (child.isMesh) child.geometry.dispose(); });
+    }
+    const parts = Array.from({ length: 2 }, () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [] }));
     for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let y = 0; y < HEIGHT; y++) {
       const block = world.get(x, y, z);
       if (!block) continue;
+      const definition = BLOCKS[block], bounds = blockBounds(block);
+      const { positions, normals, uvs, colors, indices } = parts[Number(Boolean(definition.transparent))];
       for (const { n, v } of faces) {
-        if (world.get(x + n[0], y + n[1], z + n[2])) continue;
-        const tile = block === 1 ? n[1] > 0 ? 0 : n[1] < 0 ? 2 : 1 : block === 5 ? n[1] === 0 ? 5 : 6 : tiles[block];
+        const neighbor = world.get(x + n[0], y + n[1], z + n[2]);
+        const neighborDoor = doorInfo(neighbor);
+        if (definition.door) {
+          if (n[1] && neighborDoor && neighborDoor.orientation === definition.door.orientation && neighborDoor.open === definition.door.open) continue;
+        } else if (neighbor && !neighborDoor && (!BLOCKS[neighbor].transparent || definition.transparent && BLOCKS[neighbor].transparent)) continue;
+        const tile = atlas.tileFor(block, n[1]);
         const base = positions.length / 3;
         const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
         const shade = 0.91 + ((x * 13 + y * 3 + z * 7) % 11) * 0.008;
         for (let i = 0; i < 4; i++) {
-          positions.push(x + v[i][0], y + v[i][1], z + v[i][2]);
+          positions.push(x - cx * CHUNK + bounds.min[0] + v[i][0] * (bounds.max[0] - bounds.min[0]), y + bounds.min[1] + v[i][1] * (bounds.max[1] - bounds.min[1]), z - cz * CHUNK + bounds.min[2] + v[i][2] * (bounds.max[2] - bounds.min[2]));
           normals.push(...n);
-          uvs.push((tile + 0.015 + uv[i][0] * 0.97) / tileCount, 0.015 + uv[i][1] * 0.97);
+          uvs.push((tile + 0.015 + uv[i][0] * 0.97) / atlas.count, 0.015 + uv[i][1] * 0.97);
           colors.push(shade, shade, shade);
         }
         indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geometry.setIndex(indices);
-    geometry.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geometry, material);
-    scene.add(mesh); chunks.set(key, mesh);
+    const group = new THREE.Group();
+    parts.forEach(({ positions, normals, uvs, colors, indices }, part) => {
+      if (!indices.length) return;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setIndex(indices);
+      geometry.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geometry, part ? glassMaterial : material);
+      mesh.position.set(cx * CHUNK, 0, cz * CHUNK);
+      group.add(mesh);
+    });
+    scene.add(group); chunks.set(key, group);
   }
   function rebuildWorld() {
     for (let x = 0; x < SIZE / CHUNK; x++) for (let z = 0; z < SIZE / CHUNK; z++) rebuildChunk(x, z);
@@ -151,13 +148,16 @@ function start() {
   rebuildWorld();
   function editBlock(x, y, z, block) {
     if (!world.set(x, y, z, block)) return false;
-    const affected = new Set([`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`]);
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    rebuildCells([[x, y, z]]);
+    return true;
+  }
+  function rebuildCells(cells) {
+    const affected = new Set();
+    for (const [x, y, z] of cells) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (inBounds(x + dx, y, z + dz)) affected.add(`${Math.floor((x + dx) / CHUNK)},${Math.floor((z + dz) / CHUNK)}`);
     }
     for (const key of affected) rebuildChunk(...key.split(',').map(Number));
     dirty = true;
-    return true;
   }
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(230, 230), new THREE.MeshPhongMaterial({ color: 0x68aeb3, shininess: 65, transparent: true, opacity: 0.82 }));
   sea.rotation.x = -Math.PI / 2;
@@ -188,7 +188,9 @@ function start() {
     scene.add(creatures.group);
   }
 
-  let playing = false, started = false, grounded = false, velocity = 0, selected = 1, dirty = false;
+  let playing = false, started = false, grounded = false, velocity = 0, dirty = false;
+  let selected = builder.slots[builder.active], flightY = player.y;
+  let resumeAfterInventory = false;
   let sensitivity = 1, target = null, jumpQueued = false;
   const keys = new Set();
   const joystick = { x: 0, y: 0 };
@@ -221,6 +223,8 @@ function start() {
       : 'WASD to move, Space to jump. Mouse to look, click to mine, right click to build.';
   });
   function pause() {
+    resumeAfterInventory = false;
+    inventory.close();
     playing = false;
     heldTool.reset();
     releaseInput();
@@ -229,42 +233,120 @@ function start() {
     if (document.pointerLockElement) document.exitPointerLock();
     save();
   }
-  $('play').addEventListener('click', () => {
-    playing = true; started = true;
-    $('menu').hidden = true; $('hud').hidden = false;
+  function captureMouse() {
     if (!touch && canvas.requestPointerLock) {
       const request = canvas.requestPointerLock();
       request?.catch(error => { console.warn('Pointer lock unavailable', error); toast('Click and drag the world to look around.'); });
     }
+  }
+  $('play').addEventListener('click', () => {
+    playing = true; started = true;
+    $('menu').hidden = true; $('hud').hidden = false;
+    captureMouse();
   });
   $('pause').addEventListener('click', pause);
   document.addEventListener('pointerlockchange', () => {
     if (!document.pointerLockElement && playing && !touch) pause();
   });
-  function select(block) {
-    selected = block;
-    document.querySelectorAll('.slot').forEach(button => button.classList.toggle('selected', Number(button.dataset.block) === selected));
+  function selectSlot(slot) {
+    builder.active = slot;
+    selected = builder.slots[slot];
+    document.querySelectorAll('.slot').forEach(button => button.classList.toggle('selected', Number(button.dataset.slot) === slot));
+    $('active-block').textContent = BLOCKS[selected].name;
+    inventory.select(selected);
+    dirty = true;
   }
-  for (let id = 1; id < BLOCKS.length; id++) {
-    const button = document.createElement('button');
-    button.className = `slot${id === 1 ? ' selected' : ''}`;
-    button.dataset.block = id;
-    button.setAttribute('aria-label', `Select ${BLOCKS[id].name}`);
-    button.innerHTML = `<kbd>${id}</kbd><span class="block-icon" style="background:${BLOCKS[id].color}"></span><small>${BLOCKS[id].name}</small>`;
-    button.addEventListener('click', () => select(id));
-    $('hotbar').append(button);
+  function renderHotbar() {
+    $('hotbar').replaceChildren();
+    builder.slots.forEach((id, slot) => {
+      const button = document.createElement('button');
+      button.className = `slot${slot === builder.active ? ' selected' : ''}`;
+      button.dataset.slot = slot;
+      button.dataset.block = id;
+      button.setAttribute('aria-label', `Select ${BLOCKS[id].name}`);
+      button.innerHTML = `<kbd>${slot + 1}</kbd><span class="block-icon" style="background:${BLOCKS[id].color}"></span><small>${BLOCKS[id].name}</small>`;
+      button.addEventListener('click', () => selectSlot(slot));
+      $('hotbar').append(button);
+    });
+    $('active-block').textContent = BLOCKS[selected].name;
   }
+  const inventory = createInventory({
+    blocks: BLOCKS,
+    onSelect(id) {
+      const existing = builder.slots.indexOf(id);
+      if (existing >= 0) builder.active = existing;
+      else builder.slots[builder.active] = id;
+      selected = id;
+      renderHotbar();
+      inventory.select(id);
+      dirty = true;
+    },
+    onOpenChange(open) {
+      if (open) {
+        resumeAfterInventory = playing;
+        playing = false;
+        releaseInput();
+        if (document.pointerLockElement) document.exitPointerLock();
+        save();
+      } else {
+        playing = resumeAfterInventory;
+        resumeAfterInventory = false;
+        if (playing) captureMouse();
+      }
+    },
+  });
+  renderHotbar();
+  inventory.select(selected);
+  $('inventory-toggle').addEventListener('click', () => { if (playing) inventory.open(); });
+  function updateFlightUI() {
+    $('flight-toggle').setAttribute('aria-pressed', String(builder.flying));
+    $('flight-toggle').textContent = builder.flying ? 'Fly: on' : 'Fly: off';
+    $('jump').setAttribute('aria-label', builder.flying ? 'Rise one block' : 'Jump');
+    $('jump').querySelector('small').textContent = builder.flying ? 'UP' : 'JUMP';
+    $('descend').hidden = !builder.flying;
+  }
+  function toggleFlight() {
+    if (!playing) return;
+    builder.flying = !builder.flying;
+    velocity = 0; grounded = false; jumpQueued = false;
+    flightY = player.y;
+    dirty = true;
+    updateFlightUI();
+    toast(builder.flying ? 'Flight on. Tap ↑ / ↓ to change height.' : 'Flight off. Gravity is back.');
+  }
+  function changeHeight(direction) {
+    if (!playing || !builder.flying) return;
+    flightY = THREE.MathUtils.clamp(flightY + direction, 1, HEIGHT + 3);
+  }
+  function jumpOrRise() {
+    if (builder.flying) changeHeight(1);
+    else jumpQueued = true;
+  }
+  updateFlightUI();
+  $('flight-toggle').addEventListener('click', toggleFlight);
+  $('use-door').addEventListener('click', useDoor);
   addEventListener('keydown', event => {
+    if (inventory.isOpen()) return;
     if (event.code === 'Escape' && playing) { pause(); return; }
     if (!playing) return;
+    if (['KeyB', 'KeyF', 'KeyE'].includes(event.code)) {
+      event.preventDefault();
+      if (!event.repeat) {
+        if (event.code === 'KeyB') inventory.open();
+        if (event.code === 'KeyF') toggleFlight();
+        if (event.code === 'KeyE') useDoor();
+      }
+      return;
+    }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
     keys.add(event.code);
-    if (event.code === 'Space' && !event.repeat) jumpQueued = true;
-    if (/^Digit[1-8]$/.test(event.code)) select(Number(event.code.slice(-1)));
+    if (event.code === 'Space' && !event.repeat) jumpOrRise();
+    if (builder.flying && ['ShiftLeft', 'ShiftRight'].includes(event.code) && !event.repeat) changeHeight(-1);
+    if (/^Digit[1-8]$/.test(event.code)) selectSlot(Number(event.code.slice(-1)) - 1);
   });
   addEventListener('keyup', event => keys.delete(event.code));
-  addEventListener('blur', () => { if (playing) pause(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
+  addEventListener('blur', () => { if (playing || inventory.isOpen()) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && (playing || inventory.isOpen())) pause(); });
   function look(dx, dy) {
     player.yaw = (player.yaw - dx * 0.003 * sensitivity) % (Math.PI * 2);
     player.pitch = THREE.MathUtils.clamp(player.pitch - dy * 0.003 * sensitivity, -1.5, 1.5);
@@ -311,7 +393,8 @@ function start() {
     $('joystick').setPointerCapture(event.pointerId); moveStick(event);
   });
   for (const [button, action] of [
-    [$('jump'), () => { jumpQueued = true; }],
+    [$('jump'), jumpOrRise],
+    [$('descend'), () => changeHeight(-1)],
     [$('mine'), () => interact(false)],
     [$('place'), () => interact(true)],
   ]) {
@@ -346,12 +429,29 @@ function start() {
     if (build) {
       const cell = hit.cell.map((v, i) => v + hit.normal[i]);
       if (!inBounds(...cell)) { toast('You reached the edge of this little world.'); return; }
-      if (world.get(...cell) || intersectsPlayer(...cell, player)) { toast('Step back to leave room for that block.'); return; }
+      if (selected === DOOR) {
+        const orientation = ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4;
+        const result = world.placeDoor(...cell, orientation, player);
+        if (result.error) { toast(result.error); return; }
+        rebuildCells(result.cells);
+        return;
+      }
+      if (world.get(...cell) || intersectsPlayer(...cell, player, selected)) { toast('Step back to leave room for that block.'); return; }
       editBlock(...cell, selected);
     } else {
-      if (hit.cell[1] === 0) { toast('The foundation of the island cannot be mined.'); return; }
-      editBlock(...hit.cell, 0);
+      const result = world.mine(...hit.cell);
+      if (result.error) { toast(result.error); return; }
+      rebuildCells(result.cells);
     }
+  }
+  function useDoor() {
+    if (!playing) return;
+    const hit = findTarget();
+    if (!hit) { toast('Aim at a nearby door first.'); return; }
+    const result = world.toggleDoor(...hit.cell, player);
+    if (result.error) { toast(result.error); return; }
+    heldTool.swing();
+    rebuildCells(result.cells);
   }
   canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
@@ -361,13 +461,13 @@ function start() {
   canvas.addEventListener('wheel', event => {
     if (!playing) return;
     event.preventDefault();
-    select(((selected - 1 + Math.sign(event.deltaY) + 8) % 8) + 1);
+    selectSlot((builder.active + Math.sign(event.deltaY) + 8) % 8);
   }, { passive: false });
 
   function save() {
     if (saveBlocked || !dirty) return;
     try {
-      localStorage.setItem(SAVE_KEY, world.serialize(player));
+      localStorage.setItem(SAVE_KEY, world.serialize(player, builder));
       dirty = false;
       $('save-status').textContent = 'Saved on this device';
     } catch (error) {
@@ -381,7 +481,7 @@ function start() {
   addEventListener('pagehide', save);
   $('export').addEventListener('click', () => {
     try {
-      const data = saveBlocked ? localStorage.getItem(SAVE_KEY) : world.serialize(player);
+      const data = saveBlocked ? localStorage.getItem(SAVE_KEY) : world.serialize(player, builder);
       if (!data) throw new Error('No saved world is available to export.');
       const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
       const anchor = document.createElement('a');
@@ -398,8 +498,10 @@ function start() {
       if (file.size > 5_000_000) throw new Error('World files must be smaller than 5 MB.');
       const restored = World.restore(await file.text());
       if (!confirm('Replace your current world with this imported world? Export a backup first if you want to keep it.')) return;
-      world = restored.world; player = restored.player;
+      world = restored.world; player = restored.player; builder = restored.builder;
       if (collides(world, player)) player = spawn(world);
+      selected = builder.slots[builder.active]; flightY = player.y;
+      renderHotbar(); inventory.select(selected); updateFlightUI();
       velocity = 0; saveBlocked = false; dirty = true;
       rebuildWorld(); resetCreatures(); save();
       $('menu-message').textContent = 'World imported.';
@@ -410,6 +512,9 @@ function start() {
     if (!confirm('Start a new island? This replaces your saved world. Export a backup first if you want to keep it.')) return;
     world = new World(crypto.getRandomValues(new Uint32Array(1))[0]);
     player = spawn(world); velocity = 0; saveBlocked = false; dirty = true;
+    builder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
+    selected = builder.slots[0]; flightY = player.y;
+    renderHotbar(); inventory.select(selected); updateFlightUI();
     rebuildWorld(); resetCreatures(); save();
     $('menu-message').textContent = 'A fresh island is waiting.';
   });
@@ -418,11 +523,19 @@ function start() {
     let right = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + joystick.x;
     const length = Math.hypot(forward, right);
     if (length > 1) { forward /= length; right /= length; }
-    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 4.3;
+    const speed = builder.flying ? 6 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 4.3;
     const dx = (Math.cos(player.yaw) * right - Math.sin(player.yaw) * forward) * speed * dt;
     const dz = (-Math.sin(player.yaw) * right - Math.cos(player.yaw) * forward) * speed * dt;
     player.x += dx; if (collides(world, player)) player.x -= dx;
     player.z += dz; if (collides(world, player)) player.z -= dz;
+    if (builder.flying) {
+      jumpQueued = false;
+      const dy = THREE.MathUtils.clamp(flightY - player.y, -4 * dt, 4 * dt);
+      player.y += dy;
+      if (collides(world, player)) { player.y -= dy; flightY = player.y; }
+      if (dx || dz || dy) dirty = true;
+      return;
+    }
     if (jumpQueued && grounded) { velocity = 8.5; grounded = false; }
     jumpQueued = false;
     velocity -= 23 * dt;
@@ -451,10 +564,17 @@ function start() {
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       target = findTarget();
       selection.visible = Boolean(target);
-      if (target) selection.position.set(...target.cell.map(v => v + 0.5));
+      if (target) {
+        const bounds = blockBounds(world.get(...target.cell));
+        selection.position.set(...target.cell.map((v, axis) => v + (bounds.min[axis] + bounds.max[axis]) / 2));
+        selection.scale.set(...bounds.max.map((v, axis) => v - bounds.min[axis]));
+      }
       if (now - hudTick > 150) {
         $('coordinates').textContent = `${Math.floor(player.x)} / ${Math.floor(player.y)} / ${Math.floor(player.z)}`;
         $('target-label').textContent = target ? BLOCKS[world.get(...target.cell)].name : '';
+        const door = target && doorInfo(world.get(...target.cell));
+        $('use-door').hidden = !door;
+        if (door) $('use-door').textContent = door.open ? 'Close door' : 'Open door';
         const nearby = creatures.getNearby(player);
         $('creature-label').textContent = nearby ? `${nearby.name} · ${nearby.trait}` : '';
         hudTick = now;

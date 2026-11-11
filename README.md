@@ -1,10 +1,11 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-64 × 64 island, mine and place eight kinds of blocks, and keep building offline.
+64 × 64 island, build with 37 materials and working doors, meet friendly wildlife,
+fly above your creations, and keep building offline.
 No accounts, analytics, external assets, or paid services. Not affiliated with
 Minecraft or Mojang; this is a standalone creative sandbox, not feature parity
-with Minecraft (no survival, crafting, mobs, or multiplayer).
+with Minecraft (no survival, crafting, or multiplayer).
 
 ## Run locally
 
@@ -37,6 +38,8 @@ installation on iPad**. Use an HTTPS deployment for that.
 
 All game code and assets are cached by the service worker; there are no CDN
 dependencies. After initial installation, the Mac does not need to be running.
+Precached static assets work even when a server sends `Vary: Origin`, including
+the cross-origin-mode script and stylesheet requests made by the browser.
 If offline setup fails, stay online and reload. Updates download when online and
 apply on a subsequent reload.
 
@@ -62,6 +65,10 @@ Keyboard shortcuts remain available with either layout.
 | Mine | Tap − once | Left click |
 | Build | Tap + once | Right click |
 | Select block | Tap hotbar | 1–8 / mouse wheel |
+| All materials | Blocks button | B / Blocks button |
+| Toggle flight | Fly button | F / Fly button |
+| Rise / descend in flight | Tap ↑ / ↓ | Tap Space / Shift |
+| Open / close aimed door | Open / Close door button | E |
 | Pause | II | Escape / II |
 | Run | — | Shift |
 
@@ -80,6 +87,34 @@ Aim the center crosshair at a block within six blocks. Building uses its aimed
 face. Blocks cannot be placed inside the player, and the bottom foundation
 cannot be mined. The island has finite edges. Inventory is unlimited.
 Use Graphics → Battery saver on older iPads.
+
+### Builder pack
+
+Tap **Blocks** to open the searchable inventory. Filter by category or search by
+name, then tap a material to put it in your selected quick slot. There are always
+eight quick slots; selecting a material already in a slot selects that slot.
+Quick slots, selected slot and flight mode save with the world.
+
+The 37 choices include the original materials plus three kinds of planks,
+cobblestone, mossy stone, slate, limestone, sandstone, red sand, gravel, snow, ice,
+clear/amber/blue glass, red/white brick, roof tiles, terracotta, copper, iron, gold,
+amethyst, basalt, flower meadow, hedge, dark timber, polished marble and a timber
+door. Glass and ice are transparent but remain solid building blocks.
+
+**Flight:** turn Fly on, steer with the thumbstick or WASD, and tap the up/down
+controls to move one block vertically per tap. Flight respects walls and the
+island boundary; it is not noclip. The ceiling is three blocks above the 40-block
+build height. Turning flight off restores gravity, without fall damage.
+
+**Doors:** select Timber Door, stand back and build on top of a floor with two
+empty cells above it. Orientation follows your facing direction. Aim at the door
+and tap Open/Close (or E). The visible thin panel is used for aiming and collision;
+when open, you can walk through the doorway. A door will not swing through the
+player. Mining either half, or its supporting floor, removes the whole door.
+
+Old saved islands remain compatible: the original eight block IDs and terrain
+generation are unchanged. Expanded saves require this version or newer.
+The inventory uses native dialogs, supported by Safari/iPadOS 15.4 and newer.
 
 World changes and player position save every three seconds, when pausing, and
 when leaving the page. The menu provides JSON export/import and a confirmed
@@ -107,6 +142,8 @@ to your buildings. Survival systems are not included.
 Creatures roam while you play and pause when the menu is open. Their procedural
 starting positions are seeded; their roaming positions are not saved and reset
 when reloading, importing or creating a world. Your terrain edits still save.
+They ease into turns and movement, settle smoothly over terrain steps, and return
+home without repeatedly reversing direction at the edge of their roaming area.
 
 ## GitHub deployment
 
@@ -143,6 +180,9 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 ## Structure and checks
 
 - `src/world.js`: deterministic terrain, validated save format, collision and ray traversal.
+- `src/blocks.js`: persistent material IDs, categories and door panel bounds.
+- `src/textures.js`: original procedural block textures, including transparent windows.
+- `src/inventory.js`: searchable, categorized touch inventory.
 - `src/main.js`: Three.js chunk meshes, fixed-step physics, controls, saving and offline status.
 - `src/creatures.js`: original friendly wildlife, local steering and nearby trait labels.
 - `src/held-tool.js`: first-person pickaxe, action swing and responsive overlay framing.

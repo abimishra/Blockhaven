@@ -25,7 +25,8 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || !event.request.url.startsWith(self.registration.scope)) return;
   event.respondWith(caches.open(CACHE).then(async cache => {
-    const cached = await cache.match(event.request, { ignoreSearch: true });
+    // Only generated app assets are precached; Origin variation must not hide cached modules.
+    const cached = await cache.match(event.request, { ignoreSearch: true, ignoreVary: true });
     if (cached) return cached;
     try { return await fetch(event.request); }
     catch (error) {

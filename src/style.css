@@ -55,3 +55,14 @@ body.touch .touch-hint{display:block}body.touch .desktop-hint{display:none}body.
 @media(max-width:700px){#creature-label{left:16px;top:95px;max-width:260px;font-size:10px}}
 @media(max-width:700px){.topbar{left:16px;right:16px;top:max(15px,env(safe-area-inset-top))}.creative-tag,#save-status{display:none}.brand{font-size:11px}.world-tag{left:16px;top:72px}.slot{width:36px;height:49px}.slot small{font-size:7px}.block-icon{width:22px;height:22px}#hotbar{gap:3px;padding:6px;border-radius:11px}.bottom-bar{bottom:max(15px,env(safe-area-inset-bottom))}.touch-hint{font-size:8px;letter-spacing:0;white-space:nowrap}body.touch #joystick{left:22px;bottom:130px;width:108px;height:108px}body.touch .touch-actions{right:18px;bottom:130px}.touch-actions button{width:58px;height:58px}.corner-note{display:none}.overlay{padding:24px;background:#112c28df}.menu-card{margin:auto;max-width:380px}h1{letter-spacing:-2px}.eyebrow{font-size:8px}.intro{font-size:13px}}
 @media(max-height:650px){.overlay{align-items:flex-start;padding-top:20px;padding-bottom:20px}.menu-card{padding:0;max-width:420px}h1{font-size:46px;margin:12px 0}.intro{font-size:12px;line-height:1.5}.feature-row{margin:15px 0}.controls-note{margin-bottom:14px}.settings-row{margin:9px 0}.save-actions{margin:13px 0}.install-note p{font-size:9px}.corner-note{display:none}body.touch #joystick,body.touch .touch-actions{bottom:112px}.slot{height:46px}.block-icon{width:21px;height:21px}.bottom-bar{bottom:10px}}
+.builder-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;pointer-events:auto}
+.builder-toolbar button{min-height:44px;padding:8px 14px;border-radius:10px;font-size:12px;background:#193d36df;backdrop-filter:blur(8px)}
+.builder-toolbar [aria-pressed=true]{background:#c9df9c;color:#20392e;border-color:#e2edca}
+#active-block{font-size:11px;letter-spacing:.5px;text-shadow:0 1px 5px #183a2d}
+#use-door{position:absolute;left:50%;top:calc(50% + 50px);transform:translateX(-50%);min-height:44px;padding:10px 20px;border-radius:10px;pointer-events:auto;z-index:3;font-size:13px;background:#244e41ed}
+body.touch #joystick,body.touch .touch-actions{bottom:205px}
+.touch-actions #descend{width:56px;height:56px}
+.top-actions button{min-width:44px;min-height:44px}
+.slot small{max-width:49px;line-height:1.05;font-size:8px}
+@media(max-width:700px){body.touch #joystick,body.touch .touch-actions{bottom:180px}.builder-toolbar{gap:6px}.builder-toolbar button{padding:8px 10px}.slot small{max-width:34px;font-size:7px}.builder-toolbar #active-block{max-width:120px}.touch-hint{white-space:normal;min-width:321px}}
+@media(max-height:650px){body.touch #joystick,body.touch .touch-actions{bottom:160px}.desktop-hint{font-size:8px;letter-spacing:0}}

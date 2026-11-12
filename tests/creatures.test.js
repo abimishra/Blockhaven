@@ -13,6 +13,23 @@ function flatWorld() {
   return world;
 }
 
+test('endless wildlife uses remote signed anchors, stays nearby and remains reproducible', () => {
+  for (const center of [{ x: -10000.5, z: -8000.5 }, { x: 12000.5, z: 9000.5 }]) {
+    const world = new World(271828, { endless: true });
+    const a = createCreatures(world, center), b = createCreatures(world, center);
+    try {
+      assert.equal(a.group.children.length, 16);
+      assert.equal(new Set(a.group.children.map(c => c.name)).size, 8);
+      assert.deepEqual(a.group.children.map(c => c.position.toArray()), b.group.children.map(c => c.position.toArray()));
+      for (let frame = 0; frame < 60; frame++) a.update(0.1, frame / 10, null);
+      for (const creature of a.group.children) {
+        assert.ok(Math.abs(creature.position.x - center.x) < 40);
+        assert.ok(Math.abs(creature.position.z - center.z) < 40);
+      }
+    } finally { a.dispose(); b.dispose(); }
+  }
+});
+
 test('seeded spawning fits terrain, avoids natural trees, and uses a small mesh budget', () => {
   const world = new World(271828);
   const a = createCreatures(world), b = createCreatures(world);

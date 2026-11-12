@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import './style.css';
-import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, spawn, raycast, intersectsPlayer, inBounds, random } from './world.js';
+import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, spawn, raycast, intersectsPlayer, random } from './world.js';
 import { createHeldTool } from './held-tool.js';
 import { createCreatures } from './creatures.js';
 import { createBlockAtlas } from './textures.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
+import { terrainColumn } from './terrain.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -53,7 +54,7 @@ async function offlineSetup() {
 }
 
 async function start() {
-  let world = new World();
+  let world = new World(271828, { endless: true });
   let player = spawn(world);
   let builder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
   let saveBlocked = false;
@@ -68,7 +69,7 @@ async function start() {
         await library.migrateLegacy(recoverySave);
         record = await library.active();
       } else {
-        record = await library.create('My first island', world.serialize(player, builder));
+        record = await library.create('My first endless world', world.serialize(player, builder));
       }
     }
     activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
@@ -107,8 +108,9 @@ async function start() {
     { n: [0, 0, -1], v: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
   ];
   const chunks = new Map();
+  let streamCenter = null, streamQueue = [];
   function rebuildChunk(cx, cz) {
-    if (cx < 0 || cz < 0 || cx >= SIZE / CHUNK || cz >= SIZE / CHUNK) return;
+    if (!world.endless && (cx < 0 || cz < 0 || cx >= SIZE / CHUNK || cz >= SIZE / CHUNK)) return;
     const key = `${cx},${cz}`;
     const old = chunks.get(key);
     if (old) {
@@ -156,8 +158,47 @@ async function start() {
     });
     scene.add(group); chunks.set(key, group);
   }
+  function removeChunk(key) {
+    const chunk = chunks.get(key);
+    scene.remove(chunk);
+    chunk.traverse(child => { if (child.isMesh) child.geometry.dispose(); });
+    chunks.delete(key);
+  }
+  function streamTerrain(initial = false) {
+    if (!world.endless) return;
+    const cx = Math.floor(player.x / CHUNK), cz = Math.floor(player.z / CHUNK);
+    const center = `${cx},${cz}`;
+    if (center !== streamCenter) {
+      streamCenter = center;
+      const desired = [];
+      for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+        desired.push({ x: cx + dx, z: cz + dz, distance: Math.max(Math.abs(dx), Math.abs(dz)) });
+      }
+      for (const key of chunks.keys()) {
+        const [x, z] = key.split(',').map(Number);
+        if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) > 3) removeChunk(key);
+      }
+      streamQueue = desired.filter(({ x, z }) => !chunks.has(`${x},${z}`)).sort((a, b) => a.distance - b.distance);
+      world.trimChunks(player.x, player.z, 4);
+    }
+    const deadline = performance.now() + (initial ? 1000 : 5);
+    do {
+      const next = streamQueue.shift();
+      if (!next) break;
+      rebuildChunk(next.x, next.z);
+    } while (streamQueue.length && (initial ? streamQueue[0].distance <= 1 : performance.now() < deadline));
+    if (!initial) {
+      const ready = chunks.has(center);
+      $('coordinates').dataset.loading = String(!ready);
+      $('coordinates').dataset.renderedChunks = String(chunks.size);
+      $('coordinates').dataset.cachedChunks = String(world.chunks.size);
+    }
+  }
   function rebuildWorld() {
-    for (let x = 0; x < SIZE / CHUNK; x++) for (let z = 0; z < SIZE / CHUNK; z++) rebuildChunk(x, z);
+    for (const key of [...chunks.keys()]) removeChunk(key);
+    streamCenter = null; streamQueue = [];
+    if (world.endless) streamTerrain(true);
+    else for (let x = 0; x < SIZE / CHUNK; x++) for (let z = 0; z < SIZE / CHUNK; z++) rebuildChunk(x, z);
   }
   rebuildWorld();
   function editBlock(x, y, z, block) {
@@ -168,9 +209,9 @@ async function start() {
   function rebuildCells(cells) {
     const affected = new Set();
     for (const [x, y, z] of cells) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (inBounds(x + dx, y, z + dz)) affected.add(`${Math.floor((x + dx) / CHUNK)},${Math.floor((z + dz) / CHUNK)}`);
+      if (world.inBounds(x + dx, y, z + dz)) affected.add(`${Math.floor((x + dx) / CHUNK)},${Math.floor((z + dz) / CHUNK)}`);
     }
-    for (const key of affected) rebuildChunk(...key.split(',').map(Number));
+    for (const key of affected) if (!world.endless || chunks.has(key)) rebuildChunk(...key.split(',').map(Number));
     markDirty();
   }
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(230, 230), new THREE.MeshPhongMaterial({ color: 0x68aeb3, shininess: 65, transparent: true, opacity: 0.82 }));
@@ -191,13 +232,15 @@ async function start() {
   const selection = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005, 1.005, 1.005)), new THREE.LineBasicMaterial({ color: 0xf6f4ce }));
   selection.visible = false;
   scene.add(selection);
-  let creatures = createCreatures(world);
+  let creatureAnchor = { x: player.x, z: player.z };
+  let creatures = createCreatures(world, creatureAnchor);
   scene.add(creatures.group);
   let creatureTime = 0;
   function resetCreatures() {
     scene.remove(creatures.group);
     creatures.dispose();
-    creatures = createCreatures(world);
+    creatureAnchor = { x: player.x, z: player.z };
+    creatures = createCreatures(world, creatureAnchor);
     creatureTime = 0;
     scene.add(creatures.group);
   }
@@ -447,7 +490,7 @@ async function start() {
     if (!hit) { toast('Aim at a nearby block first.'); return; }
     if (build) {
       const cell = hit.cell.map((v, i) => v + hit.normal[i]);
-      if (!inBounds(...cell)) { toast('You reached the edge of this little world.'); return; }
+      if (!world.inBounds(...cell)) { toast('You reached the build-height or coordinate limit.'); return; }
       if (selected === DOOR) {
         const orientation = ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4;
         const result = world.placeDoor(...cell, orientation, player);
@@ -529,7 +572,7 @@ async function start() {
     const file = event.target.files[0];
     if (!file) return;
     try {
-      if (file.size > 5_000_000) throw new Error('World files must be smaller than 5 MB.');
+      if (file.size > 50_000_000) throw new Error('World files must be smaller than 50 MB.');
       const snapshot = await file.text(), restored = World.restore(snapshot);
       const name = await askWorldName('Name the imported world', file.name.replace(/\.json$/i, ''));
       if (name === null) return;
@@ -611,7 +654,7 @@ async function start() {
     const name = await askWorldName('Name your new world', 'New world');
     if (name === null) return;
     changeWorld(async () => {
-      const next = new World(crypto.getRandomValues(new Uint32Array(1))[0]);
+      const next = new World(crypto.getRandomValues(new Uint32Array(1))[0], { endless: true });
       const nextBuilder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
       const snapshot = next.serialize(spawn(next), nextBuilder);
       const record = await library.create(name, snapshot);
@@ -665,10 +708,12 @@ async function start() {
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    streamTerrain();
     if (playing) {
       accumulator += dt;
       while (accumulator >= 1 / 120) { physics(1 / 120); accumulator -= 1 / 120; }
       creatureTime += dt;
+      if (world.endless && Math.hypot(player.x - creatureAnchor.x, player.z - creatureAnchor.z) > 40) resetCreatures();
       creatures.update(dt, creatureTime, player);
       const moving = Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) > 0.001;
       heldTool.update(dt, moving);
@@ -683,6 +728,11 @@ async function start() {
       }
       if (now - hudTick > 150) {
         $('coordinates').textContent = `${Math.floor(player.x)} / ${Math.floor(player.y)} / ${Math.floor(player.z)}`;
+        $('biome-name').textContent = world.endless ? terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z)).biome : 'Original island';
+        if (world.endless) {
+          sea.position.set(player.x, 4.65, player.z);
+          clouds.position.set(Math.floor(player.x / 96) * 96, 0, Math.floor(player.z / 96) * 96);
+        }
         $('target-label').textContent = target ? BLOCKS[world.get(...target.cell)].name : '';
         const door = target && doorInfo(world.get(...target.cell));
         $('use-door').hidden = !door;
@@ -693,9 +743,12 @@ async function start() {
       }
     } else {
       accumulator = 0; selection.visible = false;
-      if (!started) {
+      if (!started && !world.endless) {
         camera.position.set(49 + Math.sin(now * 0.000035) * 3, 26, 51);
         camera.lookAt(29, 8, 25);
+      } else if (!started) {
+        camera.position.set(player.x + 12, player.y + 12, player.z + 18);
+        camera.lookAt(player.x, player.y, player.z);
       }
     }
     clouds.position.x = Math.sin(now * 0.00002) * 4;

@@ -116,9 +116,15 @@ Old saved islands remain compatible: the original eight block IDs and terrain
 generation are unchanged. Expanded saves require this version or newer.
 The inventory uses native dialogs, supported by Safari/iPadOS 15.4 and newer.
 
-World changes and player position save every three seconds, when pausing, and
-when leaving the page. The menu provides JSON export/import and a confirmed
-New world action. Saves are local, not synced to GitHub or another device.
+World changes and player position save every three seconds and when pausing.
+Background/close saves are best effort; pause and wait for "Saved on this device"
+before closing Safari. Named worlds live separately in IndexedDB on this device.
+Choose a world under **Saved worlds**, then **Load** to switch. **New world** and
+**Import as new** keep all existing worlds; **Rename current world** changes its
+label. A failed save blocks switching rather than discarding unsaved changes.
+The original single-island save migrates once and remains untouched as a recovery
+copy. Export individual JSON backups: browser storage can be cleared or evicted,
+and worlds are not synced to GitHub or another device.
 
 ## Friendly wildlife
 

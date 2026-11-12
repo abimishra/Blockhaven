@@ -5,6 +5,7 @@ import { createHeldTool } from './held-tool.js';
 import { createCreatures } from './creatures.js';
 import { createBlockAtlas } from './textures.js';
 import { createInventory } from './inventory.js';
+import { openWorldLibrary } from './world-library.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -51,23 +52,36 @@ async function offlineSetup() {
   }
 }
 
-function start() {
+async function start() {
   let world = new World();
   let player = spawn(world);
   let builder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
   let saveBlocked = false;
+  let library, activeWorldId = null, activeWorldName = 'Temporary island', recoverySave = null;
   try {
-    const saved = localStorage.getItem(SAVE_KEY);
-    if (saved) {
-      ({ world, player, builder } = World.restore(saved));
-      if (collides(world, player)) player = spawn(world);
-      $('play').firstChild.textContent = 'Return to your world ';
+    library = await openWorldLibrary();
+    let record = await library.active();
+    if (!record) {
+      recoverySave = localStorage.getItem(SAVE_KEY);
+      if (recoverySave) {
+        World.restore(recoverySave);
+        await library.migrateLegacy(recoverySave);
+        record = await library.active();
+      } else {
+        record = await library.create('My first island', world.serialize(player, builder));
+      }
     }
+    activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
+    ({ world, player, builder } = World.restore(record.snapshot));
+    if (collides(world, player)) player = spawn(world);
+    $('play').firstChild.textContent = 'Return to your world ';
   } catch (error) {
     console.error('Could not load saved world', error);
     saveBlocked = true;
-    $('menu-message').textContent = 'Your saved world could not be loaded. It will not be overwritten. Export it for recovery, or choose New world to start again.';
+    $('save-status').textContent = 'Save unavailable · export a backup';
+    $('menu-message').textContent = `Your saved worlds will not be overwritten. ${error.message} Export a backup before continuing.`;
   }
+  $('world-name').textContent = activeWorldName;
   const renderer = new THREE.WebGLRenderer({ canvas: $('world'), antialias: false, powerPreference: 'low-power' });
   renderer.setClearColor(0xa6cbd0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -157,7 +171,7 @@ function start() {
       if (inBounds(x + dx, y, z + dz)) affected.add(`${Math.floor((x + dx) / CHUNK)},${Math.floor((z + dz) / CHUNK)}`);
     }
     for (const key of affected) rebuildChunk(...key.split(',').map(Number));
-    dirty = true;
+    markDirty();
   }
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(230, 230), new THREE.MeshPhongMaterial({ color: 0x68aeb3, shininess: 65, transparent: true, opacity: 0.82 }));
   sea.rotation.x = -Math.PI / 2;
@@ -189,6 +203,11 @@ function start() {
   }
 
   let playing = false, started = false, grounded = false, velocity = 0, dirty = false;
+  let revision = 0, saveInFlight = null, libraryBusy = false;
+  function markDirty() {
+    if (!dirty && !saveBlocked) $('save-status').textContent = 'Unsaved changes';
+    dirty = true; revision++;
+  }
   let selected = builder.slots[builder.active], flightY = player.y;
   let resumeAfterInventory = false;
   let sensitivity = 1, target = null, jumpQueued = false;
@@ -254,7 +273,7 @@ function start() {
     document.querySelectorAll('.slot').forEach(button => button.classList.toggle('selected', Number(button.dataset.slot) === slot));
     $('active-block').textContent = BLOCKS[selected].name;
     inventory.select(selected);
-    dirty = true;
+    markDirty();
   }
   function renderHotbar() {
     $('hotbar').replaceChildren();
@@ -279,7 +298,7 @@ function start() {
       selected = id;
       renderHotbar();
       inventory.select(id);
-      dirty = true;
+      markDirty();
     },
     onOpenChange(open) {
       if (open) {
@@ -310,7 +329,7 @@ function start() {
     builder.flying = !builder.flying;
     velocity = 0; grounded = false; jumpQueued = false;
     flightY = player.y;
-    dirty = true;
+    markDirty();
     updateFlightUI();
     toast(builder.flying ? 'Flight on. Tap ↑ / ↓ to change height.' : 'Flight off. Gravity is back.');
   }
@@ -350,7 +369,7 @@ function start() {
   function look(dx, dy) {
     player.yaw = (player.yaw - dx * 0.003 * sensitivity) % (Math.PI * 2);
     player.pitch = THREE.MathUtils.clamp(player.pitch - dy * 0.003 * sensitivity, -1.5, 1.5);
-    dirty = true;
+    markDirty();
   }
   document.addEventListener('mousemove', event => {
     if (playing && document.pointerLockElement === canvas) look(event.movementX, event.movementY);
@@ -464,28 +483,43 @@ function start() {
     selectSlot((builder.active + Math.sign(event.deltaY) + 8) % 8);
   }, { passive: false });
 
-  function save() {
-    if (saveBlocked || !dirty) return;
-    try {
-      localStorage.setItem(SAVE_KEY, world.serialize(player, builder));
-      dirty = false;
-      $('save-status').textContent = 'Saved on this device';
-    } catch (error) {
-      console.error('Could not save world', error);
-      $('save-status').textContent = 'Save failed · export your world';
-      $('menu-message').textContent = 'Device storage is unavailable or full. Export your world to keep a backup.';
-      toast('Saving failed. Open the menu and export a backup.');
+  async function save() {
+    if (saveInFlight) {
+      const saved = await saveInFlight;
+      return saved && dirty ? save() : saved;
     }
+    if (saveBlocked || !library || !activeWorldId) return false;
+    if (!dirty) return true;
+    const id = activeWorldId, savingRevision = revision;
+    $('save-status').textContent = 'Saving...';
+    saveInFlight = (async () => {
+      try {
+        const snapshot = world.serialize(player, builder);
+        await library.save(id, snapshot);
+        if (activeWorldId === id && revision === savingRevision) dirty = false;
+        $('save-status').textContent = dirty ? 'Unsaved changes' : 'Saved on this device';
+        return true;
+      } catch (error) {
+        console.error('Could not save world', error);
+        $('save-status').textContent = 'Save failed · export your world';
+        $('menu-message').textContent = 'Device storage is unavailable or full. Export your world to keep a backup.';
+        toast('Saving failed. Open the menu and export a backup.');
+        return false;
+      }
+    })();
+    const saved = await saveInFlight;
+    saveInFlight = null;
+    return saved;
   }
   setInterval(save, 3000);
   addEventListener('pagehide', save);
   $('export').addEventListener('click', () => {
     try {
-      const data = saveBlocked ? localStorage.getItem(SAVE_KEY) : world.serialize(player, builder);
+      const data = saveBlocked && recoverySave ? recoverySave : world.serialize(player, builder);
       if (!data) throw new Error('No saved world is available to export.');
       const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
       const anchor = document.createElement('a');
-      anchor.href = url; anchor.download = 'blockhaven-world.json'; anchor.click();
+      anchor.href = url; anchor.download = `blockhaven-${activeWorldName.replace(/[^a-z0-9_-]/gi, '-')}.json`; anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       $('menu-message').textContent = 'World exported. Keep the downloaded file as a backup.';
     } catch (error) { console.error('Export failed', error); $('menu-message').textContent = `Export failed: ${error.message}`; }
@@ -496,29 +530,107 @@ function start() {
     if (!file) return;
     try {
       if (file.size > 5_000_000) throw new Error('World files must be smaller than 5 MB.');
-      const restored = World.restore(await file.text());
-      if (!confirm('Replace your current world with this imported world? Export a backup first if you want to keep it.')) return;
-      world = restored.world; player = restored.player; builder = restored.builder;
-      if (collides(world, player)) player = spawn(world);
-      selected = builder.slots[builder.active]; flightY = player.y;
-      renderHotbar(); inventory.select(selected); updateFlightUI();
-      velocity = 0; saveBlocked = false; dirty = true;
-      rebuildWorld(); resetCreatures(); save();
-      $('menu-message').textContent = 'World imported.';
+      const snapshot = await file.text(), restored = World.restore(snapshot);
+      const name = await askWorldName('Name the imported world', file.name.replace(/\.json$/i, ''));
+      if (name === null) return;
+      await changeWorld(async () => {
+        const record = await library.create(name, snapshot);
+        adoptWorld(record, restored);
+        $('menu-message').textContent = 'Imported as a separate world. Your other worlds are safe.';
+      });
     } catch (error) { console.error('Import failed', error); $('menu-message').textContent = `Import failed: ${error.message}`; }
     finally { event.target.value = ''; }
   });
-  $('reset').addEventListener('click', () => {
-    if (!confirm('Start a new island? This replaces your saved world. Export a backup first if you want to keep it.')) return;
-    world = new World(crypto.getRandomValues(new Uint32Array(1))[0]);
-    player = spawn(world); velocity = 0; saveBlocked = false; dirty = true;
-    builder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
-    selected = builder.slots[0]; flightY = player.y;
+  async function refreshWorlds() {
+    const records = library ? await library.list() : [];
+    $('world-select').replaceChildren(...records.map(record => {
+      const option = document.createElement('option');
+      option.value = record.id; option.textContent = record.name;
+      return option;
+    }));
+    $('world-select').value = activeWorldId || '';
+  }
+  function askWorldName(title, initial) {
+    const dialog = $('world-name-dialog');
+    $('world-name-title').textContent = title;
+    $('world-name-input').value = initial;
+    dialog.returnValue = 'cancel';
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'save' ? $('world-name-input').value.trim() : null), { once: true });
+      dialog.showModal();
+    });
+  }
+  function adoptWorld(record, restored) {
+    world = restored.world; player = restored.player; builder = restored.builder;
+    if (collides(world, player)) player = spawn(world);
+    activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
+    selected = builder.slots[builder.active]; flightY = player.y;
+    velocity = 0; grounded = false; saveBlocked = false; dirty = false;
     renderHotbar(); inventory.select(selected); updateFlightUI();
-    rebuildWorld(); resetCreatures(); save();
-    $('menu-message').textContent = 'A fresh island is waiting.';
+    $('world-name').textContent = activeWorldName;
+    $('save-status').textContent = 'Saved on this device';
+    rebuildWorld(); resetCreatures();
+  }
+  async function changeWorld(action) {
+    if (libraryBusy) return;
+    libraryBusy = true;
+    const controls = ['reset', 'import', 'load-world', 'rename-world', 'world-select', 'play'];
+    controls.forEach(id => { $(id).disabled = true; });
+    try {
+      if (!library) throw new Error('World storage is unavailable. Export a backup and reload.');
+      if (!saveBlocked && !await save()) throw new Error('The current world could not be saved. Export a backup before switching.');
+      await action();
+      await refreshWorlds();
+    } catch (error) {
+      console.error('World library action failed', error);
+      $('menu-message').textContent = `World action failed: ${error.message}`;
+    } finally {
+      controls.forEach(id => { $(id).disabled = false; });
+      libraryBusy = false;
+    }
+  }
+  $('load-world').addEventListener('click', () => {
+    const id = $('world-select').value;
+    changeWorld(async () => {
+      const record = await library.get(id), restored = World.restore(record.snapshot);
+      await library.activate(id);
+      adoptWorld(record, restored);
+      $('menu-message').textContent = `Loaded ${record.name}.`;
+    });
   });
+  $('rename-world').addEventListener('click', async () => {
+    const name = await askWorldName('Rename the current world', activeWorldName);
+    if (name === null) return;
+    changeWorld(async () => {
+      const record = await library.rename(activeWorldId, name);
+      activeWorldName = record.name; $('world-name').textContent = record.name;
+      $('menu-message').textContent = 'World renamed.';
+    });
+  });
+  $('reset').addEventListener('click', async () => {
+    const name = await askWorldName('Name your new world', 'New world');
+    if (name === null) return;
+    changeWorld(async () => {
+      const next = new World(crypto.getRandomValues(new Uint32Array(1))[0]);
+      const nextBuilder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
+      const snapshot = next.serialize(spawn(next), nextBuilder);
+      const record = await library.create(name, snapshot);
+      adoptWorld(record, World.restore(snapshot));
+      $('menu-message').textContent = 'A new world is ready. Your other worlds are safe.';
+    });
+  });
+  try {
+    await refreshWorlds();
+  } catch (error) {
+    console.error('Could not list saved worlds', error);
+    saveBlocked = true;
+    $('save-status').textContent = 'Save unavailable · export a backup';
+    $('menu-message').textContent = `Saved worlds could not be listed: ${error.message} Existing data will not be overwritten. Export a backup.`;
+    $('load-world').disabled = true;
+    $('rename-world').disabled = true;
+  }
   function physics(dt) {
+    const startX = player.x, startY = player.y, startZ = player.z;
     let forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) + joystick.y;
     let right = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + joystick.x;
     const length = Math.hypot(forward, right);
@@ -533,7 +645,7 @@ function start() {
       const dy = THREE.MathUtils.clamp(flightY - player.y, -4 * dt, 4 * dt);
       player.y += dy;
       if (collides(world, player)) { player.y -= dy; flightY = player.y; }
-      if (dx || dz || dy) dirty = true;
+      if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
       return;
     }
     if (jumpQueued && grounded) { velocity = 8.5; grounded = false; }
@@ -546,7 +658,7 @@ function start() {
       grounded = dy < 0;
       velocity = 0;
     } else grounded = false;
-    if (dx || dz || Math.abs(dy) > 0.001) dirty = true;
+    if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
   }
   let last = performance.now(), accumulator = 0, hudTick = 0;
   const previousPosition = new THREE.Vector2(player.x, player.z);
@@ -601,9 +713,8 @@ function start() {
     fatal(new Error('The graphics context was interrupted. Your last saved world is safe.'));
   });
   requestAnimationFrame(frame);
-  dirty = !saveBlocked;
-  save();
+  if (!saveBlocked) { markDirty(); await save(); }
 }
 
-try { start(); } catch (error) { fatal(error); }
+start().catch(fatal);
 offlineSetup();

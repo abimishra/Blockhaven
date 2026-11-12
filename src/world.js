@@ -1,5 +1,6 @@
 import { BLOCKS, TORCH, doorId, doorInfo, blockShapes, isFullBlock } from './blocks.js';
 import { generateChunk, COORD_LIMIT, CHUNK_LIMIT, TERRAIN_VERSION } from './terrain.js';
+import { restorePlayState } from './play-state.js';
 export { COORD_LIMIT, CHUNK_LIMIT } from './terrain.js';
 export { BLOCKS, DOOR, doorId, doorInfo, blockBounds } from './blocks.js';
 
@@ -22,6 +23,7 @@ export class World {
   constructor(seed = 271828, { endless = false } = {}) {
     this.seed = seed;
     this.endless = Boolean(endless);
+    this.playState = restorePlayState();
     this.blocks = endless ? undefined : new Uint8Array(SIZE * SIZE * HEIGHT);
     this.chunks = new Map(); // Natural chunks only; edits live independently of this LRU.
     this.edits = new Map(); // Legacy numeric indices; endless "x,y,z" keys.
@@ -147,9 +149,9 @@ export class World {
     // v2 uses [x,y,z,block] edits and pins the procedural terrain revision.
     if (this.endless) return JSON.stringify({
       version: 2, format: 'blockhaven-endless', terrain: TERRAIN_VERSION, seed: this.seed,
-      edits: [...this.edits].map(([key, block]) => [...key.split(',').map(Number), block]), player, builder,
+      edits: [...this.edits].map(([key, block]) => [...key.split(',').map(Number), block]), player, builder, play: this.playState,
     });
-    return JSON.stringify({ version: 1, seed: this.seed, edits: [...this.edits], player, builder });
+    return JSON.stringify({ version: 1, seed: this.seed, edits: [...this.edits], player, builder, play: this.playState });
   }
   static restore(text) {
     const data = JSON.parse(text);
@@ -161,6 +163,7 @@ export class World {
     const p = data.player;
     if (!p || !['x', 'y', 'z', 'yaw', 'pitch'].every(key => typeof p[key] === 'number' && Number.isFinite(p[key])) || p.x < 0.3 || p.x > SIZE - 0.3 || p.z < 0.3 || p.z > SIZE - 0.3 || p.y < 1 || p.y > HEIGHT + 4 || Math.abs(p.pitch) > Math.PI / 2 || Math.abs(p.yaw) > 1e6) throw new Error('The world contains an invalid player position.');
     const world = new World(data.seed);
+    world.playState = restorePlayState(data.play);
     for (const [i, block] of data.edits) { world.blocks[i] = block; world.edits.set(i, block); }
     for (const [i, block] of world.edits) {
       const info = doorInfo(block);
@@ -178,6 +181,7 @@ function restoreEndless(data) {
       !Number.isInteger(data.seed) || data.seed < 0 || data.seed > 0xffffffff ||
       !Array.isArray(data.edits) || data.edits.length > 500_000) throw new Error('This is not a supported endless Blockhaven world.');
   const world = new World(data.seed, { endless: true });
+  world.playState = restorePlayState(data.play);
   for (const edit of data.edits) {
     if (!Array.isArray(edit) || edit.length !== 4) throw new Error('The world contains invalid blocks.');
     const [x, y, z, block] = edit;

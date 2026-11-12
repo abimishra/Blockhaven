@@ -22,7 +22,7 @@
       <div id="crosshair" aria-hidden="true"><i></i><b></b></div>
       <div id="target-label"></div>
       <button id="use-door" hidden>Open door</button>
-      <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small></div>
+      <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small></div>
       <div id="creature-label" role="status"></div>
       <div id="look-zone" aria-label="Drag to look around"></div>
       <div id="joystick" aria-label="Drag to move"><div id="stick"></div></div>
@@ -51,6 +51,8 @@
         <div class="settings-row"><label for="controls">Controls</label><select id="controls"><option value="touch">Touchscreen (iPad)</option><option value="desktop">Keyboard + mouse</option></select></div>
         <div class="settings-row"><label for="sensitivity">Look sensitivity</label><input id="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1" /></div>
         <div class="settings-row"><label for="quality">Graphics</label><select id="quality"><option value="1">Balanced</option><option value="0.75">Battery saver</option><option value="1.5">Crisp</option></select></div>
+        <div class="settings-row"><label for="sound">Sound</label><select id="sound"><option value="off">Off</option><option value="on">On</option></select></div>
+        <div class="settings-row"><label for="time-of-day">Set time of day</label><select id="time-of-day"><option value="0">Day</option><option value="300">Sunset</option><option value="600">Night</option><option value="900">Sunrise</option></select></div>
         <div class="save-actions"><button id="export">Export world</button><button id="import">Import as new</button><button id="reset">New world</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>
         <div class="install-note"><span id="offline-status">Preparing offline play...</span><p>iPad: Safari → Share → Add to Home Screen.<br />Wait for “Ready offline” before disconnecting.</p></div>
         <p id="menu-message" role="status"></p>

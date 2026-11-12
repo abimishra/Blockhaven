@@ -1,5 +1,5 @@
-// Terrain revision 1 is part of the endless save format. Never change legacy generation.
-export const TERRAIN_VERSION = 1;
+// Saved worlds pin their revision; ruins must never appear in older builds.
+export const TERRAIN_VERSION = 2;
 export const COORD_LIMIT = 1_000_000;
 export const CHUNK_LIMIT = 128;
 const WIDTH = 16, HEIGHT = 40;
@@ -46,7 +46,58 @@ function caveFloor(x, z) {
   return cross ? 4 : gallery ? ramp : Infinity;
 }
 
-export function generateChunk(seed, cx, cz) {
+export function ruinSite(seed, rx, rz) {
+  const x = rx * 160 + 48 + Math.floor(hash(seed ^ 0x51a7, rx, rz) * 64);
+  const z = rz * 160 + 48 + Math.floor(hash(seed ^ 0x34bf, rx, rz) * 64);
+  const { biome } = terrainColumn(seed, x, z);
+  const y = Math.min(32, Math.max(...[[-4, -4], [-4, 4], [4, -4], [4, 4], [0, 0]].map(([dx, dz]) => terrainColumn(seed, x + dx, z + dz).height)) + 1);
+  const styles = {
+    Forest: { name: 'Mosswatch courtyard', stone: 13, gem: 31 },
+    Meadow: { name: 'Crystal circle', stone: 36, gem: 31 },
+    Desert: { name: 'Sunstone sanctuary', stone: 16, gem: 30 },
+    'Snowy mountains': { name: 'Frostlight lookout', stone: 25, gem: 23 },
+  };
+  return { id: `${rx},${rz}`, x, y, z, biome, ...styles[biome] };
+}
+
+export function nearbyRuins(seed, x, z) {
+  const rx = Math.floor(x / 160), rz = Math.floor(z / 160), sites = [];
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    const site = ruinSite(seed, rx + dx, rz + dz);
+    if (Math.abs(site.x) < COORD_LIMIT - 6 && Math.abs(site.z) < COORD_LIMIT - 6) sites.push(site);
+  }
+  return sites.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+}
+
+function buildRuin(site, put) {
+  const { x, y, z, stone, gem, biome } = site;
+  for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
+    for (let dy = y + 1; dy <= y + 6; dy++) put(x + dx, dy, z + dz, 0);
+    for (let dy = y - 3; dy <= y; dy++) put(x + dx, dy, z + dz, stone);
+    const edge = Math.abs(dx) === 4 || Math.abs(dz) === 4;
+    const entrance = dz === -4 && Math.abs(dx) <= 1;
+    if (edge && !entrance && mod(dx + dz, 3) !== 0) put(x + dx, y + 1, z + dz, stone);
+    if (edge && !entrance && biome !== 'Meadow' && mod(dx - dz, 4) === 0) put(x + dx, y + 2, z + dz, stone);
+  }
+  for (const [dx, dz] of [[-3, -3], [-3, 3], [3, -3], [3, 3]]) {
+    const height = biome === 'Snowy mountains' ? 5 : biome === 'Meadow' ? 2 : 4;
+    for (let dy = 1; dy <= height; dy++) put(x + dx, y + dy, z + dz, stone);
+    put(x + dx, y + height + 1, z + dz, gem);
+  }
+  if (biome === 'Desert') for (let dx = -3; dx <= 3; dx++) put(x + dx, y + 4, z - 3, stone);
+  if (biome === 'Forest') for (const dx of [-4, 4]) put(x + dx, y + 2, z + 4, 34);
+  if (biome === 'Snowy mountains') {
+    for (let dx = -2; dx <= 2; dx++) put(x + dx, y + 5, z + 3, 20);
+  }
+  for (let dx = -1; dx <= 1; dx++) {
+    put(x + dx, y, z - 5, 58);
+    for (let dy = 1; dy <= 3; dy++) put(x + dx, y + dy, z - 5, 0);
+  }
+  put(x, y + 1, z, stone);
+  put(x, y + 2, z, gem);
+}
+
+export function generateChunk(seed, cx, cz, revision = 1) {
   const blocks = new Uint8Array(WIDTH * WIDTH * HEIGHT);
   const index = (x, y, z) => x + WIDTH * (z + WIDTH * y);
   const put = (x, y, z, id, onlyAir = false) => {
@@ -78,5 +129,11 @@ export function generateChunk(seed, cx, cz) {
           if (Math.abs(dx) + Math.abs(dz) + Math.max(0, dy) <= 4) put(x + dx, crown + dy, z + dz, 6, true);
         }
     }
+  if (revision >= 2) {
+    const rx = Math.floor(cx * WIDTH / 160), rz = Math.floor(cz * WIDTH / 160);
+    const site = ruinSite(seed, rx, rz);
+    if (site.x + 5 >= cx * WIDTH && site.x - 5 < (cx + 1) * WIDTH &&
+        site.z + 5 >= cz * WIDTH && site.z - 5 < (cz + 1) * WIDTH) buildRuin(site, put);
+  }
   return blocks;
 }

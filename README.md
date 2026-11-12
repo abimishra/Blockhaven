@@ -69,6 +69,7 @@ Keyboard shortcuts remain available with either layout.
 | Toggle flight | Fly button | F / Fly button |
 | Rise / descend in flight | Tap ↑ / ↓ | Tap Space / Shift |
 | Open / close aimed door | Open / Close door button | E |
+| Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
 | Run | — | Shift |
 
@@ -87,6 +88,12 @@ Aim the center crosshair at a block within six blocks. Building uses its aimed
 face. Blocks cannot be placed inside the player, and the bottom foundation
 cannot be mined. Inventory is unlimited.
 Use Graphics → Battery saver on older iPads.
+
+**Undo/redo:** use the top buttons to reverse or restore the last 100 building
+actions, including mining, stairs, torches and whole door operations. A new edit
+clears redo. Restoring blocks cannot trap you: step away and try again if blocked.
+History belongs to the current play session and clears on reload or world switch;
+your resulting builds still save normally.
 
 ### Builder pack
 

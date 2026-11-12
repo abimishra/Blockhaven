@@ -9,6 +9,7 @@ import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
 import { terrainColumn } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
+import { EditHistory } from './edit-history.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -85,6 +86,7 @@ async function start() {
     $('menu-message').textContent = `Your saved worlds will not be overwritten. ${error.message} Export a backup before continuing.`;
   }
   $('world-name').textContent = activeWorldName;
+  let history = new EditHistory(world);
   const renderer = new THREE.WebGLRenderer({ canvas: $('world'), antialias: false, powerPreference: 'low-power' });
   renderer.setClearColor(0xa6cbd0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -214,7 +216,7 @@ async function start() {
   }
   rebuildWorld();
   function editBlock(x, y, z, block) {
-    if (!world.set(x, y, z, block)) return false;
+    if (!history.run(() => world.set(x, y, z, block))) return false;
     rebuildCells([[x, y, z]]);
     return true;
   }
@@ -226,6 +228,18 @@ async function start() {
     }
     for (const key of affected) if (!world.endless || chunks.has(key)) rebuildChunk(...key.split(',').map(Number));
     markDirty();
+    updateHistoryUI();
+  }
+  function updateHistoryUI() {
+    $('undo').disabled = history.undoStack.length === 0;
+    $('redo').disabled = history.redoStack.length === 0;
+  }
+  function restoreEdit(redo = false) {
+    if (!playing) return;
+    const result = redo ? history.redo(player) : history.undo(player);
+    if (result.error) { toast(result.error); return; }
+    rebuildCells(result.cells);
+    toast(redo ? 'Build redone.' : 'Build undone.');
   }
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(230, 230), new THREE.MeshPhongMaterial({ color: 0x68aeb3, shininess: 65, transparent: true, opacity: 0.82 }));
   sea.rotation.x = -Math.PI / 2;
@@ -401,10 +415,18 @@ async function start() {
   updateFlightUI();
   $('flight-toggle').addEventListener('click', toggleFlight);
   $('use-door').addEventListener('click', useDoor);
+  $('undo').addEventListener('click', () => restoreEdit());
+  $('redo').addEventListener('click', () => restoreEdit(true));
+  updateHistoryUI();
   addEventListener('keydown', event => {
     if (inventory.isOpen()) return;
     if (event.code === 'Escape' && playing) { pause(); return; }
     if (!playing) return;
+    if ((event.ctrlKey || event.metaKey) && ['KeyZ', 'KeyY'].includes(event.code)) {
+      event.preventDefault();
+      if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
+      return;
+    }
     if (['KeyB', 'KeyF', 'KeyE'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
@@ -507,7 +529,7 @@ async function start() {
       if (!world.inBounds(...cell)) { toast('You reached the build-height or coordinate limit.'); return; }
       if (selected === DOOR) {
         const orientation = ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4;
-        const result = world.placeDoor(...cell, orientation, player);
+        const result = history.run(() => world.placeDoor(...cell, orientation, player));
         if (result.error) { toast(result.error); return; }
         rebuildCells(result.cells);
         return;
@@ -517,7 +539,7 @@ async function start() {
       if (selected === TORCH && !isFullBlock(world.get(cell[0], cell[1] - 1, cell[2]))) { toast('Place a torch on a full floor block.'); return; }
       editBlock(...cell, block);
     } else {
-      const result = world.mine(...hit.cell);
+      const result = history.run(() => world.mine(...hit.cell));
       if (result.error) { toast(result.error); return; }
       rebuildCells(result.cells);
     }
@@ -526,7 +548,7 @@ async function start() {
     if (!playing) return;
     const hit = findTarget();
     if (!hit) { toast('Aim at a nearby door first.'); return; }
-    const result = world.toggleDoor(...hit.cell, player);
+    const result = history.run(() => world.toggleDoor(...hit.cell, player));
     if (result.error) { toast(result.error); return; }
     heldTool.swing();
     rebuildCells(result.cells);
@@ -625,6 +647,7 @@ async function start() {
     activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
     selected = builder.slots[builder.active]; flightY = player.y;
     velocity = 0; grounded = false; saveBlocked = false; dirty = false;
+    history = new EditHistory(world); updateHistoryUI();
     renderHotbar(); inventory.select(selected); updateFlightUI();
     $('world-name').textContent = activeWorldName;
     $('save-status').textContent = 'Saved on this device';

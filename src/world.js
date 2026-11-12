@@ -59,9 +59,29 @@ export class World {
   set(x, y, z, block) {
     if (!this.inBounds(x, y, z) || y === 0 || !Number.isInteger(block) || block < 0 || block >= BLOCKS.length) return false;
     const i = this.endless ? `${x},${y},${z}` : indexOf(x, y, z);
+    if (this.recording && !this.recording.has(i)) this.recording.set(i, { cell: [x, y, z], before: this.get(x, y, z), edited: this.edits.has(i), edit: this.edits.get(i) });
     if (!this.endless) this.blocks[i] = block;
     this.edits.set(i, block);
     return true;
+  }
+  captureEdit(action) {
+    if (this.recording) throw new Error('A world edit is already in progress.');
+    const changes = this.recording = new Map();
+    const rollback = () => {
+      for (const [key, { before, edited, edit }] of changes) {
+        if (!this.endless) this.blocks[key] = before;
+        if (edited) this.edits.set(key, edit);
+        else this.edits.delete(key);
+      }
+    };
+    try {
+      const result = action();
+      if (result?.error) { rollback(); return { result, changes: [] }; }
+      return { result, changes: [...changes.values()].map(({ cell, before }) => ({ cell, before, after: this.get(...cell) })).filter(change => change.before !== change.after) };
+    } catch (error) {
+      rollback();
+      throw error;
+    } finally { this.recording = null; }
   }
   placeDoor(x, y, z, orientation, player) {
     if (![x, y, z, orientation].every(Number.isInteger) || orientation < 0 || orientation > 3 || y <= 0 || !this.inBounds(x, y + 1, z)) return { error: 'A door needs two blocks of space within the world.' };

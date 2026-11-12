@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { World, SIZE, HEIGHT, spawn, collides, raycast, intersectsPlayer, indexOf } from '../src/world.js';
+import { World, SIZE, HEIGHT, spawn, collides, moveFlight, raycast, intersectsPlayer, indexOf } from '../src/world.js';
 
 test('seeded islands are reproducible, have protected foundations and a clear spawn', () => {
   for (const seed of [0, 271828, 0xffffffff]) {
@@ -51,4 +51,45 @@ test('collision covers feet, head and world edges; placement excludes player vol
   assert.equal(intersectsPlayer(10, 11, 10, player), true);
   assert.equal(intersectsPlayer(11, 11, 10, player), false);
   assert.equal(collides(world, { ...player, x: 0 }), true);
+});
+
+test('held flight rises continuously at the same speed across frame rates and stops on release', () => {
+  const world = new World();
+  world.blocks.fill(0);
+  for (const fps of [30, 60, 120]) {
+    const player = { x: 10.5, y: 10, z: 10.5 };
+    let target = player.y;
+    for (let frame = 0; frame < fps * 2; frame++) target = moveFlight(world, player, target, 1, 1 / fps);
+    assert.ok(Math.abs(player.y - 18) < 1e-8);
+    assert.equal(player.x, 10.5);
+    assert.equal(player.z, 10.5);
+    for (let frame = 0; frame < fps; frame++) target = moveFlight(world, player, target, 0, 1 / fps);
+    assert.ok(Math.abs(player.y - 18) < 1e-8, 'releasing must not leave a queued climb');
+    for (let frame = 0; frame < fps; frame++) target = moveFlight(world, player, target, -1, 1 / fps);
+    assert.ok(Math.abs(player.y - 14) < 1e-8);
+  }
+});
+
+test('tap flight still moves exactly one block and held flight respects floors, ceilings and height limits', () => {
+  const world = new World();
+  world.blocks.fill(0);
+  const player = { x: 10.5, y: 9, z: 10.5 };
+  let target = 10;
+  for (let frame = 0; frame < 120; frame++) target = moveFlight(world, player, target, 0, 1 / 120);
+  assert.equal(player.y, 10);
+  world.set(10, 12, 10, 3);
+  for (let frame = 0; frame < 120; frame++) target = moveFlight(world, player, target, 1, 1 / 120);
+  assert.ok(player.y <= 10.25 && player.y > 10.21);
+  assert.equal(collides(world, player), false);
+  world.set(10, 5, 10, 3);
+  for (let frame = 0; frame < 240; frame++) target = moveFlight(world, player, target, -1, 1 / 120);
+  assert.ok(player.y >= 6 && player.y < 6.04);
+  assert.equal(collides(world, player), false);
+  world.blocks.fill(0);
+  player.y = target = 42;
+  for (let frame = 0; frame < 120; frame++) target = moveFlight(world, player, target, 1, 1 / 120);
+  assert.equal(player.y, HEIGHT + 3);
+  player.y = target = 2;
+  for (let frame = 0; frame < 120; frame++) target = moveFlight(world, player, target, -1, 1 / 120);
+  assert.equal(player.y, 1);
 });

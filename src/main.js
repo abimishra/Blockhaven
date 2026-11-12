@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, moveHorizontal, spawn, raycast, intersectsPlayer, random } from './world.js';
+import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, moveHorizontal, moveFlight, spawn, raycast, intersectsPlayer, random } from './world.js';
 import { STAIRS, TORCH, blockShapes, isFullBlock } from './blocks.js';
 import { createHeldTool } from './held-tool.js';
 import { createCreatures } from './creatures.js';
@@ -512,7 +512,7 @@ async function start() {
     flightY = player.y;
     markDirty();
     updateFlightUI();
-    toast(builder.flying ? 'Flight on. Tap ↑ / ↓ to change height.' : 'Flight off. Gravity is back.');
+    toast(builder.flying ? (touch ? 'Flight on. Tap ↑ / ↓, or hold keyboard arrows, to change height.' : 'Flight on. Hold ↑ / ↓ to change height. WASD to move.') : 'Flight off. Gravity is back.');
   }
   function changeHeight(direction) {
     if (!playing || !builder.flying) return;
@@ -552,7 +552,6 @@ async function start() {
     keys.add(event.code);
     if (event.code === 'Space' && !event.repeat) jumpOrRise();
     if (builder.flying && ['ShiftLeft', 'ShiftRight'].includes(event.code) && !event.repeat) changeHeight(-1);
-    if (builder.flying && !event.repeat && ['ArrowUp', 'ArrowDown'].includes(event.code)) changeHeight(event.code === 'ArrowUp' ? 1 : -1);
     if (/^Digit[1-8]$/.test(event.code)) selectSlot(Number(event.code.slice(-1)) - 1);
   });
   addEventListener('keyup', event => keys.delete(event.code));
@@ -844,9 +843,7 @@ async function start() {
     moveHorizontal(world, player, dx, dz, grounded && !builder.flying);
     if (builder.flying) {
       jumpQueued = false;
-      const dy = THREE.MathUtils.clamp(flightY - player.y, -4 * dt, 4 * dt);
-      player.y += dy;
-      if (collides(world, player)) { player.y -= dy; flightY = player.y; }
+      flightY = moveFlight(world, player, flightY, Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown')), dt);
       if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
       return;
     }

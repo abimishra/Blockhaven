@@ -7,11 +7,12 @@ import { createCreatures } from './creatures.js';
 import { createBlockAtlas } from './textures.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
-import { terrainColumn } from './terrain.js';
+import { terrainColumn, nearbyRuins, ruinSite } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
 import { EditHistory } from './edit-history.js';
 import { createAtmosphere, sampleDay, DAY_LENGTH } from './atmosphere.js';
 import { createGameAudio } from './audio.js';
+import { discoverRuin } from './discoveries.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -271,6 +272,7 @@ async function start() {
     console.error('Game audio failed', error);
     toast(`Sound unavailable: ${error.message}`);
     soundEnabled = false; $('sound').value = 'off';
+    audio.setMuted(true);
   } });
   async function resumeAudio() {
     if (soundEnabled && !await audio.enable()) {
@@ -311,7 +313,7 @@ async function start() {
     dirty = true; revision++;
   }
   let selected = builder.slots[builder.active], flightY = player.y;
-  let resumeAfterInventory = false, resumeAfterFriends = false;
+  let resumeAfterInventory = false, resumeAfterUtility = false;
   let sensitivity = 1, target = null, jumpQueued = false;
   const keys = new Set();
   const joystick = { x: 0, y: 0 };
@@ -345,8 +347,8 @@ async function start() {
   });
   function pause() {
     resumeAfterInventory = false;
-    resumeAfterFriends = false;
-    if ($('friends-dialog').open) $('friends-dialog').close();
+    resumeAfterUtility = false;
+    for (const id of ['friends-dialog', 'journal-dialog']) if ($(id).open) $(id).close();
     inventory.close();
     playing = false;
     audio.suspend();
@@ -457,20 +459,41 @@ async function start() {
     }));
     $('friends-count').textContent = `${records.length} / 3 companions`;
   }
-  function openFriends() {
+  function openUtilityDialog(id, render) {
     if (!playing) return;
-    resumeAfterFriends = true; playing = false;
+    resumeAfterUtility = true; playing = false;
     releaseInput(); audio.suspend();
     if (document.pointerLockElement) document.exitPointerLock();
-    renderFriends(); $('friends-message').textContent = '';
-    $('friends-dialog').showModal(); save();
+    render();
+    $(id).showModal(); save();
   }
+  function openFriends() { openUtilityDialog('friends-dialog', () => { renderFriends(); $('friends-message').textContent = ''; }); }
   $('friends-toggle').addEventListener('click', openFriends);
-  $('friends-close').addEventListener('click', () => $('friends-dialog').close());
-  $('friends-dialog').addEventListener('close', () => {
-    playing = resumeAfterFriends; resumeAfterFriends = false;
-    if (playing) { captureMouse(); resumeAudio(); }
-  });
+  for (const name of ['friends', 'journal']) {
+    $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
+    $(`${name}-dialog`).addEventListener('close', () => {
+      playing = resumeAfterUtility; resumeAfterUtility = false;
+      if (playing) { captureMouse(); resumeAudio(); }
+    });
+  }
+  function openJournal() {
+    openUtilityDialog('journal-dialog', () => {
+      const discoveries = world.playState.discoveries;
+      $('discovery-count').textContent = `${discoveries.length} landmark${discoveries.length === 1 ? '' : 's'} discovered`;
+      const next = world.terrain >= 2 && nearbyRuins(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id));
+      $('journal-hint').textContent = world.terrain < 2
+        ? 'This world keeps its original terrain. Choose New world in the menu to find ruins.'
+        : next ? `Exploration hint: ${next.name} near X ${next.x}, Z ${next.z}. Approach the structure to discover it.`
+          : 'You found all the nearby landmarks. Explore farther for more.';
+      $('journal-list').replaceChildren(...discoveries.slice(-50).reverse().map(id => {
+        const [rx, rz] = id.split(',').map(Number), site = ruinSite(world.seed, rx, rz);
+        const item = document.createElement('li');
+        item.textContent = `${site.name} - ${site.biome} - ${site.x} / ${site.y} / ${site.z}`;
+        return item;
+      }));
+    });
+  }
+  $('journal-toggle').addEventListener('click', openJournal);
   $('befriend-form').addEventListener('submit', event => {
     event.preventDefault();
     companionAction(creatures.befriend(player, $('friend-name').value));
@@ -514,13 +537,14 @@ async function start() {
       if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
       return;
     }
-    if (['KeyB', 'KeyF', 'KeyE', 'KeyP'].includes(event.code)) {
+    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
         if (event.code === 'KeyB') inventory.open();
         if (event.code === 'KeyF') toggleFlight();
         if (event.code === 'KeyE') useDoor();
         if (event.code === 'KeyP') openFriends();
+        if (event.code === 'KeyJ') openJournal();
       }
       return;
     }
@@ -879,6 +903,9 @@ async function start() {
         const nearby = creatures.getNearby(player);
         $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}` : '';
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
+        const discovered = discoverRuin(world, player);
+        if (discovered) { markDirty(); toast(`Discovered: ${discovered.name}. Added to your journal!`); audio.play('friend'); }
+        $('journal-toggle').textContent = `Journal (${world.playState.discoveries.length})`;
         hudTick = now;
       }
     } else {

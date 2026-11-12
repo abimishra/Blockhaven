@@ -20,9 +20,11 @@ export function random(seed) {
   };
 }
 export class World {
-  constructor(seed = 271828, { endless = false } = {}) {
+  constructor(seed = 271828, { endless = false, terrain = TERRAIN_VERSION } = {}) {
     this.seed = seed;
     this.endless = Boolean(endless);
+    if (endless && ![1, 2].includes(terrain)) throw new Error('Unsupported terrain revision.');
+    this.terrain = endless ? terrain : 0;
     this.playState = restorePlayState();
     this.blocks = endless ? undefined : new Uint8Array(SIZE * SIZE * HEIGHT);
     this.chunks = new Map(); // Natural chunks only; edits live independently of this LRU.
@@ -52,7 +54,7 @@ export class World {
     const edit = this.edits.get(`${x},${y},${z}`);
     if (edit !== undefined) return edit;
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), key = `${cx},${cz}`;
-    const chunk = this.chunks.get(key) ?? generateChunk(this.seed, cx, cz);
+    const chunk = this.chunks.get(key) ?? generateChunk(this.seed, cx, cz, this.terrain);
     this.chunks.delete(key);
     this.chunks.set(key, chunk);
     if (this.chunks.size > CHUNK_LIMIT) this.chunks.delete(this.chunks.keys().next().value);
@@ -148,7 +150,7 @@ export class World {
   serialize(player, builder) {
     // v2 uses [x,y,z,block] edits and pins the procedural terrain revision.
     if (this.endless) return JSON.stringify({
-      version: 2, format: 'blockhaven-endless', terrain: TERRAIN_VERSION, seed: this.seed,
+      version: 2, format: 'blockhaven-endless', terrain: this.terrain, seed: this.seed,
       edits: [...this.edits].map(([key, block]) => [...key.split(',').map(Number), block]), player, builder, play: this.playState,
     });
     return JSON.stringify({ version: 1, seed: this.seed, edits: [...this.edits], player, builder, play: this.playState });
@@ -177,10 +179,10 @@ export class World {
   }
 }
 function restoreEndless(data) {
-  if (data.format !== 'blockhaven-endless' || data.terrain !== TERRAIN_VERSION ||
+  if (data.format !== 'blockhaven-endless' || ![1, 2].includes(data.terrain) ||
       !Number.isInteger(data.seed) || data.seed < 0 || data.seed > 0xffffffff ||
       !Array.isArray(data.edits) || data.edits.length > 500_000) throw new Error('This is not a supported endless Blockhaven world.');
-  const world = new World(data.seed, { endless: true });
+  const world = new World(data.seed, { endless: true, terrain: data.terrain });
   world.playState = restorePlayState(data.play, world);
   for (const edit of data.edits) {
     if (!Array.isArray(edit) || edit.length !== 4) throw new Error('The world contains invalid blocks.');

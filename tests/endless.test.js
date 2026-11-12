@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { World, CHUNK, HEIGHT, COORD_LIMIT, CHUNK_LIMIT, spawn, collides, raycast, doorId } from '../src/world.js';
-import { generateChunk, terrainColumn } from '../src/terrain.js';
+import { generateChunk, terrainColumn, TERRAIN_VERSION } from '../src/terrain.js';
 
 test('legacy generation and v1 restore remain byte-identical to the original islands', () => {
   const hashes = [
@@ -135,7 +135,7 @@ test('v2 endless saves round trip edits, negative player positions, builder stat
   const text = world.serialize(player, builder), data = JSON.parse(text);
   assert.equal(data.version, 2);
   assert.equal(data.format, 'blockhaven-endless');
-  assert.equal(data.terrain, 1);
+  assert.equal(data.terrain, TERRAIN_VERSION);
   const restored = World.restore(text);
   assert.equal(restored.world.endless, true);
   assert.deepEqual(restored.player, player);
@@ -162,7 +162,7 @@ test('malformed endless imports reject invalid revisions, coordinates, doors, pl
   const world = new World(42, { endless: true });
   const data = JSON.parse(world.serialize(spawn(world)));
   for (const patch of [
-    { format: 'other' }, { terrain: 2 }, { version: 3 }, { seed: -1 }, { edits: null },
+    { format: 'other' }, { terrain: 99 }, { terrain: 0 }, { version: 3 }, { seed: -1 }, { edits: null },
     { edits: [[0, 0, 0, 0]] }, { edits: [[0, HEIGHT, 0, 1]] },
     { edits: [[0.1, 1, 0, 1]] }, { edits: [[COORD_LIMIT, 1, 0, 1]] },
     { edits: [[-COORD_LIMIT - 1, 1, 0, 1]] }, { edits: [[0, 1, 0, 999]] },

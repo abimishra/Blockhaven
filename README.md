@@ -2,7 +2,8 @@
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
 endless terrain, build with 42 materials, shapes and working doors, meet friendly wildlife,
-fly above your creations, and keep building offline.
+befriend named companions, discover ruins, fly above your creations, and keep
+building offline through peaceful days and starry nights.
 No accounts, analytics, external assets, or paid services. Not affiliated with
 Minecraft or Mojang; this is a standalone creative sandbox, not feature parity
 with Minecraft (no survival, crafting, or multiplayer).
@@ -26,6 +27,24 @@ with Minecraft (no survival, crafting, or multiplayer).
 
 There is no losing, fall damage, combat, limited inventory or time pressure.
 Opening the menu or inventory pauses movement and wildlife.
+
+## What you can do
+
+- Explore streamed forest, meadow, desert and snowy mountain regions, with hills,
+  beaches, trees and connected caves.
+- Build and mine freely with 42 inventory choices, eight quick slots, searchable
+  categories, transparent windows, oriented doors, stairs, slabs, fences and torches.
+- Walk, run on keyboard, jump or fly with collision; use a visible first-person tool.
+- Undo and redo the latest 100 editing actions within the current session.
+- Meet eight original friendly species and keep up to three named companions per
+  world, with follow/stay commands.
+- Watch a saved day/night cycle or choose a time of day; optionally enable gentle
+  original sounds.
+- Discover four biome-themed ruin styles in newly created worlds, keep a journal
+  and turn the structures into your own builds.
+- Create, name, rename and switch separate saved worlds; export/import JSON backups.
+- Install the production game as a home-screen web app and play offline after
+  the initial HTTPS download.
 
 ## Run locally
 
@@ -90,6 +109,7 @@ Keyboard shortcuts remain available with either layout.
 | Rise / descend in flight | Tap ↑ / ↓ | Tap Space / Shift |
 | Open / close aimed door | Open / Close door button | E |
 | Creature companions | Friends button | P / Friends button |
+| Discovery journal | Journal button | J / Journal button |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
 | Run | — | Shift |
@@ -123,11 +143,21 @@ name, then tap a material to put it in your selected quick slot. There are alway
 eight quick slots; selecting a material already in a slot selects that slot.
 Quick slots, selected slot and flight mode save with the world.
 
-The 42 choices include the original materials plus three kinds of planks,
-cobblestone, mossy stone, slate, limestone, sandstone, red sand, gravel, snow, ice,
-clear/amber/blue glass, red/white brick, roof tiles, terracotta, copper, iron, gold,
-amethyst, basalt, flower meadow, hedge, dark timber, polished marble and a timber
-door, oak stairs, oak/stone slabs, connecting oak fences and torches.
+The complete 42-choice palette:
+
+| Category | Materials |
+| --- | --- |
+| Nature | Grass, Leaves, Snow, Flower Meadow, Hedge |
+| Terrain | Earth, Sand, Red Sand, Gravel |
+| Stone | Stone, Marble, Cobblestone, Mossy Stone, Slate, Limestone, Basalt, Polished Marble |
+| Wood | Timber, Oak Planks, Dark Planks, Birch Planks, Dark Timber |
+| Masonry | Brick, Sandstone, Red Brick, White Brick, Roof Tiles, Terracotta |
+| Windows | Ice, Glass, Amber Glass, Blue Glass |
+| Metal & Gems | Copper, Iron, Gold, Amethyst |
+| Doors | Timber Door |
+| Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
+| Lighting | Torch |
+
 Glass and ice are transparent but remain solid building blocks.
 
 **Shapes:** stairs face your looking direction and have real half-block treads.
@@ -184,6 +214,32 @@ edits remain saved separately. Practical horizontal limits are -1,000,000 throug
 999,999 blocks, not mathematical infinity; build height remains 40 blocks.
 Very large edited worlds still consume device storage and take longer to save.
 Endless JSON exports use a new version and cannot load in older game versions.
+
+### Find ruins and keep an exploration journal
+
+**Create a new world for ruins.** Existing endless worlds keep terrain revision 1,
+and original finite islands keep their old generator. They still get day/night,
+sound, undo and companions; upgrading never inserts a ruin into an existing build.
+New endless worlds use terrain revision 2.
+
+1. Pause and choose **New world**. Name it, enter, then tap **Journal** (or **J**).
+2. Read the nearby landmark hint. It gives X and Z coordinates; the HUD shows
+   your current X / height / Z. Negative coordinates are normal.
+3. Walk or fly toward those coordinates. Descend near the ground when you arrive:
+   flying high over a ruin does not count as discovering it.
+4. Approach the structure to add it to your journal. A brief discovery message
+   appears. Open Journal to see its name, biome and location.
+5. Repair it into a home, connect several sites with paths, mine its blocks, or
+   build something entirely new around it. Ruins are ordinary editable terrain;
+   they are not protected and do not reset your modifications.
+
+Forest has **Mosswatch courtyards**, desert has **Sunstone sanctuaries**, snowy
+regions have **Frostlight lookouts**, and meadow has **Crystal circles**.
+One seeded site lies in each 160-block region, so distant exploration keeps
+revealing new landmarks. They contain decorative materials, not loot chests,
+enemies or quests. The journal saves per world, travels in exports and shows the
+latest 50 entries; it retains the latest 10,000 discoveries. Menu/dialog time does
+not advance the game. Existing-world journals explain how to start a ruin world.
 
 ## Friendly wildlife
 
@@ -349,8 +405,14 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 ## Structure and checks
 
 - `src/world.js`: deterministic terrain, validated save format, collision and ray traversal.
+- `src/edit-history.js`: bounded atomic building undo/redo with collision safety.
 - `src/blocks.js`: persistent material IDs, categories and door panel bounds.
-- `src/terrain.js`: seeded endless biome/cave generation and chunk limits.
+- `src/terrain.js`: versioned endless biomes/caves/ruins and chunk limits.
+- `src/discoveries.js`: nearby landmark discovery and bounded journal records.
+- `src/play-state.js`: backward-compatible clock, companion and journal save validation.
+- `src/atmosphere.js`: saved-time sky, sun, moon, stars and underground lighting.
+- `src/audio.js`: opt-in, gesture-enabled procedural audio with bounded voices.
+- `src/companion-state.js`: validated named companion snapshots.
 - `src/world-library.js`: transactional IndexedDB world snapshots and migration.
 - `src/lighting.js`: capped nearby torch lights.
 - `src/textures.js`: original procedural block textures, including transparent windows.
@@ -364,3 +426,20 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 
 Run `npm test` and `npm run build` before publishing. Browser/WebGL performance
 depends on the iPad; real-device Safari testing remains recommended.
+
+## What is not in the game yet
+
+This is a peaceful creative sandbox, not a full Minecraft replacement. There is
+no survival, health, hunger, combat, hostile spawning, explosions, crafting,
+smelting, inventory scarcity, farming or breeding. There are no portals, alternate
+realms, flowing water/oceans in endless worlds, swimming, boats, vehicles,
+redstone-style circuits, machines, multiplayer, cloud sync, furniture, signs,
+ladders, fence gates, upper slabs, slab combining, copy/paste or area-fill tools.
+The original finite island's ocean is decorative and does not simulate water.
+Blocks do not fall, grow, melt or catch fire. Gems/metals are building materials,
+not resource progression. Creature companions cannot be ridden or released yet.
+
+The world is much wider than the original island but still only 40 blocks high,
+with practical horizontal coordinate limits and a bounded nearby render distance.
+The browser can evict local storage, so exported backups remain essential.
+Physical iPad Safari performance and sound should be checked on the target device.

@@ -89,6 +89,7 @@ Keyboard shortcuts remain available with either layout.
 | Toggle flight | Fly button | F / Fly button |
 | Rise / descend in flight | Tap ↑ / ↓ | Tap Space / Shift |
 | Open / close aimed door | Open / Close door button | E |
+| Creature companions | Friends button | P / Friends button |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
 | Run | — | Shift |
@@ -203,11 +204,30 @@ to your buildings. Survival systems are not included.
 | Bramblebit | A timid critter that scurries away |
 | Tidejelly | A bouncing shoreline dweller |
 
-Creatures roam while you play and pause when the menu is open. Their procedural
-starting positions are seeded; their roaming positions are not saved and reset
-when reloading, importing or creating a world. Your terrain edits still save.
+Wild creatures roam while you play and pause when the menu is open. Their
+procedural starting positions are seeded; wild roaming positions are not saved
+and reset when reloading or exploring a distant area. Named companions do save.
 They ease into turns and movement, settle smoothly over terrain steps, and return
 home without repeatedly reversing direction at the edge of their roaming area.
+
+### Make a creature companion
+
+1. Walk within six blocks of a wild creature. Wispuffs and Pebblefolds are easier
+   first friends; shy species may move away as you approach.
+2. Tap **Friends** (or **P**). Play pauses while the dialog is open.
+3. Enter a nickname and choose **Offer treat and befriend**. Treats are free in
+   creative mode: no crafting or food inventory is required.
+4. Choose **Back to world**. Your new friend follows at a little distance without
+   attacking, breaking blocks or losing its distinctive appearance.
+5. Open Friends to rename it, choose **Stay here** at your base, or **Follow me**
+   to invite it along again. The list includes its last known coordinates.
+
+Each world can have up to three companions. Their names, species, follow/stay
+settings and positions save and travel in JSON exports. A distant staying friend
+remains at home; it is not simulated while outside the nearby region. Following
+friends relocate to a safe spot near you when exploration streams a new region.
+They avoid solid blocks but are not sophisticated maze-solving pathfinders;
+leave wide doors and paths. There is no riding, breeding or release command yet.
 
 ## Day, night and sound
 

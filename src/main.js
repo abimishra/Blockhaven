@@ -291,14 +291,15 @@ async function start() {
   selection.visible = false;
   scene.add(selection);
   let creatureAnchor = { x: player.x, z: player.z };
-  let creatures = createCreatures(world, creatureAnchor);
+  let creatures = createCreatures(world, creatureAnchor, { companions: world.playState.companions });
   scene.add(creatures.group);
   let creatureTime = 0;
-  function resetCreatures() {
+  function resetCreatures(preserveCompanions = true) {
+    if (preserveCompanions) world.playState.companions = creatures.snapshot();
     scene.remove(creatures.group);
     creatures.dispose();
     creatureAnchor = { x: player.x, z: player.z };
-    creatures = createCreatures(world, creatureAnchor);
+    creatures = createCreatures(world, creatureAnchor, { companions: world.playState.companions });
     creatureTime = 0;
     scene.add(creatures.group);
   }
@@ -310,7 +311,7 @@ async function start() {
     dirty = true; revision++;
   }
   let selected = builder.slots[builder.active], flightY = player.y;
-  let resumeAfterInventory = false;
+  let resumeAfterInventory = false, resumeAfterFriends = false;
   let sensitivity = 1, target = null, jumpQueued = false;
   const keys = new Set();
   const joystick = { x: 0, y: 0 };
@@ -344,6 +345,8 @@ async function start() {
   });
   function pause() {
     resumeAfterInventory = false;
+    resumeAfterFriends = false;
+    if ($('friends-dialog').open) $('friends-dialog').close();
     inventory.close();
     playing = false;
     audio.suspend();
@@ -422,6 +425,56 @@ async function start() {
   renderHotbar();
   inventory.select(selected);
   $('inventory-toggle').addEventListener('click', () => { if (playing) inventory.open(); });
+  function companionAction(result) {
+    if (result.error) { $('friends-message').textContent = result.error; return; }
+    world.playState.companions = creatures.snapshot();
+    markDirty(); audio.play('friend'); renderFriends();
+    $('friends-message').textContent = `${result.companion.name}: ${result.companion.mode === 'follow' ? 'following you' : 'staying here'}.`;
+    save();
+  }
+  function renderFriends() {
+    const records = creatures.snapshot(), nearby = creatures.getNearby(player);
+    $('nearby-friend').textContent = nearby
+      ? `${nearby.isCompanion ? 'Your companion' : 'Nearby creature'}: ${nearby.name} (${nearby.species})`
+      : 'Walk within six blocks of a creature to offer a treat.';
+    $('befriend').disabled = !nearby || nearby.isCompanion || records.length >= 3;
+    $('friend-name').value = nearby && !nearby.isCompanion ? nearby.species : '';
+    $('friend-list').replaceChildren(...records.map(record => {
+      const card = document.createElement('li'), title = document.createElement('h3');
+      title.textContent = `${record.name} - ${record.species}`;
+      const detail = document.createElement('p');
+      detail.textContent = `${record.mode === 'follow' ? 'Following' : 'Staying'} at ${Math.floor(record.x)} / ${Math.floor(record.y)} / ${Math.floor(record.z)}`;
+      const rename = document.createElement('input');
+      rename.value = record.name; rename.maxLength = 32;
+      rename.setAttribute('aria-label', `Rename ${record.name}`);
+      const buttons = document.createElement('div'), renameButton = document.createElement('button'), modeButton = document.createElement('button');
+      renameButton.textContent = 'Save name';
+      renameButton.addEventListener('click', () => companionAction(creatures.rename(record.id, rename.value)));
+      modeButton.textContent = record.mode === 'follow' ? 'Stay here' : 'Follow me';
+      modeButton.addEventListener('click', () => companionAction(creatures.setMode(record.id, record.mode === 'follow' ? 'stay' : 'follow')));
+      buttons.append(renameButton, modeButton); card.append(title, detail, rename, buttons);
+      return card;
+    }));
+    $('friends-count').textContent = `${records.length} / 3 companions`;
+  }
+  function openFriends() {
+    if (!playing) return;
+    resumeAfterFriends = true; playing = false;
+    releaseInput(); audio.suspend();
+    if (document.pointerLockElement) document.exitPointerLock();
+    renderFriends(); $('friends-message').textContent = '';
+    $('friends-dialog').showModal(); save();
+  }
+  $('friends-toggle').addEventListener('click', openFriends);
+  $('friends-close').addEventListener('click', () => $('friends-dialog').close());
+  $('friends-dialog').addEventListener('close', () => {
+    playing = resumeAfterFriends; resumeAfterFriends = false;
+    if (playing) { captureMouse(); resumeAudio(); }
+  });
+  $('befriend-form').addEventListener('submit', event => {
+    event.preventDefault();
+    companionAction(creatures.befriend(player, $('friend-name').value));
+  });
   function updateFlightUI() {
     $('flight-toggle').setAttribute('aria-pressed', String(builder.flying));
     $('flight-toggle').textContent = builder.flying ? 'Fly: on' : 'Fly: off';
@@ -461,12 +514,13 @@ async function start() {
       if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
       return;
     }
-    if (['KeyB', 'KeyF', 'KeyE'].includes(event.code)) {
+    if (['KeyB', 'KeyF', 'KeyE', 'KeyP'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
         if (event.code === 'KeyB') inventory.open();
         if (event.code === 'KeyF') toggleFlight();
         if (event.code === 'KeyE') useDoor();
+        if (event.code === 'KeyP') openFriends();
       }
       return;
     }
@@ -612,6 +666,7 @@ async function start() {
     $('save-status').textContent = 'Saving...';
     saveInFlight = (async () => {
       try {
+        world.playState.companions = creatures.snapshot();
         const snapshot = world.serialize(player, builder);
         await library.save(id, snapshot);
         if (activeWorldId === id && revision === savingRevision) dirty = false;
@@ -633,6 +688,7 @@ async function start() {
   addEventListener('pagehide', save);
   $('export').addEventListener('click', () => {
     try {
+      world.playState.companions = creatures.snapshot();
       const data = saveBlocked && recoverySave ? recoverySave : world.serialize(player, builder);
       if (!data) throw new Error('No saved world is available to export.');
       const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
@@ -691,7 +747,7 @@ async function start() {
     $('save-status').textContent = 'Saved on this device';
     torchLighting.refresh(world);
     sea.visible = !world.endless;
-    rebuildWorld(); resetCreatures();
+    rebuildWorld(); resetCreatures(false);
   }
   async function changeWorld(action) {
     if (libraryBusy) return;
@@ -821,7 +877,8 @@ async function start() {
         $('use-door').hidden = !door;
         if (door) $('use-door').textContent = door.open ? 'Close door' : 'Open door';
         const nearby = creatures.getNearby(player);
-        $('creature-label').textContent = nearby ? `${nearby.name} · ${nearby.trait}` : '';
+        $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}` : '';
+        $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
         hudTick = now;
       }
     } else {

@@ -69,6 +69,16 @@ body.touch .touch-hint{display:block}body.touch .desktop-hint{display:none}body.
 body.touch #joystick,body.touch .touch-actions{bottom:205px}
 .touch-actions #descend{width:56px;height:56px}
 .top-actions button{min-width:44px;min-height:44px}
+.utility-bar{position:absolute;left:28px;top:160px;display:flex;gap:8px;pointer-events:auto;z-index:3}
+.utility-bar button{min-height:44px;padding:8px 12px;border-radius:10px;font-size:12px}
+.play-dialog{width:min(90vw,460px);max-height:85dvh;overflow:auto;touch-action:pan-y;border:1px solid #d5e5bb66;border-radius:16px;padding:22px;background:#193b30;color:#f5f2e5}
+.play-dialog::backdrop{background:#10241fcc}.play-dialog h2{margin-top:0;font-size:22px}.play-dialog h3{font-size:15px;margin:12px 0 6px}
+.play-dialog label{display:block;font-size:13px;margin:12px 0 8px}.play-dialog p{font-size:12px;line-height:1.6;color:#c7d2c0}
+.play-dialog input{width:100%;min-height:44px;padding:10px;border:1px solid #ffffff50;border-radius:6px;background:#24473b;color:inherit;user-select:text;touch-action:manipulation}
+.play-dialog button{min-height:44px;padding:10px;border-radius:6px;margin-top:8px}.play-dialog li>div{display:flex;gap:8px}.play-dialog li>div button{flex:1}
+#friend-list{list-style:none;padding:0}#friend-list li{border-top:1px solid #ffffff30;padding:8px 0}#friends-message{color:#ffd2af}
+.world-tag{max-width:calc(100vw - 56px);flex-wrap:wrap}#world-name{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:700px){.utility-bar{left:16px;top:136px}.top-actions{gap:6px}.top-actions button{font-size:11px}}
 .slot small{max-width:49px;line-height:1.05;font-size:8px}
 @media(max-width:700px){body.touch #joystick,body.touch .touch-actions{bottom:180px}.builder-toolbar{gap:6px}.builder-toolbar button{padding:8px 10px}.slot small{max-width:34px;font-size:7px}.builder-toolbar #active-block{max-width:120px}.touch-hint{white-space:normal;min-width:321px}}
 @media(max-height:650px){body.touch #joystick,body.touch .touch-actions{bottom:160px}.desktop-hint{font-size:8px;letter-spacing:0}}

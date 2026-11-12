@@ -10,6 +10,8 @@ import { openWorldLibrary } from './world-library.js';
 import { terrainColumn } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
 import { EditHistory } from './edit-history.js';
+import { createAtmosphere, sampleDay, DAY_LENGTH } from './atmosphere.js';
+import { createGameAudio } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -218,6 +220,7 @@ async function start() {
   function editBlock(x, y, z, block) {
     if (!history.run(() => world.set(x, y, z, block))) return false;
     rebuildCells([[x, y, z]]);
+    audio.play('build');
     return true;
   }
   function rebuildCells(cells) {
@@ -239,6 +242,7 @@ async function start() {
     const result = redo ? history.redo(player) : history.undo(player);
     if (result.error) { toast(result.error); return; }
     rebuildCells(result.cells);
+    audio.play('undo');
     toast(redo ? 'Build redone.' : 'Build undone.');
   }
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(230, 230), new THREE.MeshPhongMaterial({ color: 0x68aeb3, shininess: 65, transparent: true, opacity: 0.82 }));
@@ -257,6 +261,32 @@ async function start() {
     clouds.add(cloud);
   }
   scene.add(clouds);
+  const atmosphere = createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial });
+  function syncTimePicker() {
+    $('time-of-day').value = { day: '0', sunset: '300', night: '600', sunrise: '900' }[sampleDay(world.playState.time).phase];
+  }
+  syncTimePicker();
+  let soundEnabled = false;
+  const audio = createGameAudio({ onError(error) {
+    console.error('Game audio failed', error);
+    toast(`Sound unavailable: ${error.message}`);
+    soundEnabled = false; $('sound').value = 'off';
+  } });
+  async function resumeAudio() {
+    if (soundEnabled && !await audio.enable()) {
+      soundEnabled = false; $('sound').value = 'off';
+      audio.setMuted(true);
+    }
+  }
+  $('sound').addEventListener('change', async event => {
+    soundEnabled = event.target.value === 'on';
+    if (soundEnabled) { await resumeAudio(); audio.play('friend'); }
+    else { audio.setMuted(true); await audio.suspend(); }
+  });
+  $('time-of-day').addEventListener('change', event => {
+    world.playState.time = Number(event.target.value);
+    markDirty(); save();
+  });
   const selection = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005, 1.005, 1.005)), new THREE.LineBasicMaterial({ color: 0xf6f4ce }));
   selection.visible = false;
   scene.add(selection);
@@ -316,6 +346,8 @@ async function start() {
     resumeAfterInventory = false;
     inventory.close();
     playing = false;
+    audio.suspend();
+    syncTimePicker();
     heldTool.reset();
     releaseInput();
     $('menu').hidden = false; $('hud').hidden = true;
@@ -331,6 +363,7 @@ async function start() {
   }
   $('play').addEventListener('click', () => {
     playing = true; started = true;
+    resumeAudio();
     $('menu').hidden = true; $('hud').hidden = false;
     captureMouse();
   });
@@ -375,13 +408,14 @@ async function start() {
       if (open) {
         resumeAfterInventory = playing;
         playing = false;
+        audio.suspend();
         releaseInput();
         if (document.pointerLockElement) document.exitPointerLock();
         save();
       } else {
         playing = resumeAfterInventory;
         resumeAfterInventory = false;
-        if (playing) captureMouse();
+        if (playing) { captureMouse(); resumeAudio(); }
       }
     },
   });
@@ -532,6 +566,7 @@ async function start() {
         const result = history.run(() => world.placeDoor(...cell, orientation, player));
         if (result.error) { toast(result.error); return; }
         rebuildCells(result.cells);
+        audio.play('build');
         return;
       }
       const block = selected === STAIRS ? STAIRS + ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4 : selected;
@@ -542,6 +577,7 @@ async function start() {
       const result = history.run(() => world.mine(...hit.cell));
       if (result.error) { toast(result.error); return; }
       rebuildCells(result.cells);
+      audio.play('mine');
     }
   }
   function useDoor() {
@@ -552,6 +588,7 @@ async function start() {
     if (result.error) { toast(result.error); return; }
     heldTool.swing();
     rebuildCells(result.cells);
+    audio.play('door');
   }
   canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
@@ -648,6 +685,7 @@ async function start() {
     selected = builder.slots[builder.active]; flightY = player.y;
     velocity = 0; grounded = false; saveBlocked = false; dirty = false;
     history = new EditHistory(world); updateHistoryUI();
+    syncTimePicker();
     renderHotbar(); inventory.select(selected); updateFlightUI();
     $('world-name').textContent = activeWorldName;
     $('save-status').textContent = 'Saved on this device';
@@ -753,15 +791,16 @@ async function start() {
       accumulator += dt;
       while (accumulator >= 1 / 120) { physics(1 / 120); accumulator -= 1 / 120; }
       creatureTime += dt;
+      world.playState.time = (world.playState.time + dt) % DAY_LENGTH;
+      markDirty();
       if (world.endless && Math.hypot(player.x - creatureAnchor.x, player.z - creatureAnchor.z) > 40) resetCreatures();
       creatures.update(dt, creatureTime, player);
       const moving = Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) > 0.001;
+      audio.step(dt, moving, grounded && !builder.flying);
+      if (creatures.getNearby(player) && Math.floor(creatureTime / 12) !== Math.floor((creatureTime - dt) / 12)) audio.play('call');
       heldTool.update(dt, moving);
       camera.position.set(player.x, player.y + 1.58, player.z);
       torchLighting.update(camera.position);
-      const underground = world.endless && player.y + 2 < terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z)).height;
-      daylight.intensity = underground ? 0.25 : 2.4;
-      sun.intensity = underground ? 0.1 : 2.1;
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       target = findTarget();
       selection.visible = Boolean(target);
@@ -795,6 +834,10 @@ async function start() {
         camera.lookAt(player.x, player.y, player.z);
       }
     }
+    const underground = world.endless && player.y + 2 < terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z)).height;
+    const day = atmosphere.update(world.playState.time, player, underground);
+    $('day-phase').textContent = day.phase;
+    $('day-phase').dataset.time = world.playState.time.toFixed(2);
     clouds.position.x = Math.sin(now * 0.00002) * 4;
     previousPosition.set(player.x, player.z);
     renderer.render(scene, camera);

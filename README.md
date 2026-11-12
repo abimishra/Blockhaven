@@ -7,6 +7,26 @@ No accounts, analytics, external assets, or paid services. Not affiliated with
 Minecraft or Mojang; this is a standalone creative sandbox, not feature parity
 with Minecraft (no survival, crafting, or multiplayer).
 
+## First five minutes
+
+1. Choose **Enter your world**. You start in a safe clearing with unlimited blocks.
+2. Move with the left thumbstick and drag the right side to look around. The small
+   crosshair in the middle shows where your tool is pointing.
+3. Look down at the ground a little ahead of you. Tap **− Mine** to remove one
+   block. Tap **Undo** to put it back.
+4. Tap a material in the bottom quick bar. Aim at the top or side of an existing
+   block and tap **+ Build** to place a new one against that face.
+5. Tap **Blocks**, search for `glass`, and select a window material. Close the
+   inventory to continue. The chosen material replaces your selected quick slot.
+6. Tap **Fly: off** to turn flight on. Tap **↑** a few times to rise; steer around
+   your build. Tap **↓** to lower yourself, or turn flight off to land safely.
+7. Walk toward a creature to read its species and personality.
+8. Tap **II** to pause. Wait for **Saved on this device** before closing the game.
+   Export a backup from the menu when you finish an important build.
+
+There is no losing, fall damage, combat, limited inventory or time pressure.
+Opening the menu or inventory pauses movement and wildlife.
+
 ## Run locally
 
 Requires Node.js 22+.
@@ -188,6 +208,91 @@ starting positions are seeded; their roaming positions are not saved and reset
 when reloading, importing or creating a world. Your terrain edits still save.
 They ease into turns and movement, settle smoothly over terrain steps, and return
 home without repeatedly reversing direction at the edge of their roaming area.
+
+## Day, night and sound
+
+A 20-minute cycle brings a moving sun, warm sunsets, moonlight and stars.
+Night is deliberately readable and peaceful; it does not spawn enemies or damage
+your builds. Your world's clock saves with it and pauses in menus and dialogs.
+Use **II → Set time of day** to jump to Day, Sunset, Night or Sunrise. Time then
+continues normally when you return to play. Underground lighting remains dim
+regardless of the time outside, so torches are useful in caves and at night.
+
+Sound starts **Off** each time the game opens. In the pause menu choose
+**Sound → On** to enable quiet original synthesized footsteps, building/mining
+tones, doors, undo and nearby creature calls. Sound requires a tap to activate
+on Safari; check the device's volume if nothing is audible. There is no downloaded
+music, voice chat or microphone use. All sounds work offline and pause with play.
+
+## Building tutorials
+
+### A first house
+
+1. Find a reasonably flat clearing. Use Grass or Earth to fill holes.
+2. Select Oak Planks and build a rectangle about seven blocks wide and seven
+   blocks long for your floor. Build from the edges so you do not enclose yourself.
+3. Make the walls three blocks tall. Leave a one-block-wide, two-block-high
+   opening for a door and gaps for windows.
+4. Fill the window gaps with Glass. Select Timber Door, aim at the top of the
+   floor in the doorway, stand back and build once.
+5. Aim at the door and use **Open door** (or **E**). Both halves are one object.
+6. Fly above the walls and build a roof with Roof Tiles or planks. Oak stairs
+   can make a stepped roof edge; turn before placing each side to orient them.
+7. Add torches on solid floor blocks. Use Undo if a block lands in the wrong spot.
+
+### Paths, bridges and gardens
+
+- Mix Cobblestone, Gravel and Mossy Stone for a village path.
+- Use lower-half slabs for a shallow step and stairs to climb a hillside without
+  jumping. Turn your view before placing a stair to choose its orientation.
+- Make a bridge deck from planks, then place fences along the sides. Adjacent
+  fences connect automatically; there are no gates yet, so leave a gap at the ends.
+- Flower Meadow, Hedge and Leaves make gardens. These are decorative blocks,
+  not growing plants or crops.
+- Glass can make greenhouses and towers. Glass and Ice are solid: neither melts
+  nor behaves as a fluid.
+
+### A cave base
+
+1. Explore outside the starting clearing and look for hillside cave entrances.
+   Fly around the hills if an entrance is hard to spot.
+2. Choose Torches from Blocks. Place them on full floor blocks as you go.
+3. Mine a room, leaving the bottom foundation in place. Add stairs or slabs for
+   an easy route back outside.
+4. Build a floor, walls and an entrance door. Only the four nearest torches light
+   nearby surfaces at once, so space them along the route rather than clustering
+   many in one corner.
+5. Pause and export a backup before a large excavation.
+
+### Towers and bigger projects
+
+Flight makes castles, treehouses, floating sculptures, glass domes and long
+bridges possible. Structures do not collapse: unsupported blocks stay in place.
+Materials are visual choices, not crafting ingredients, ores to smelt or machines.
+Build one floor or section at a time; the latest 100 edits can be undone during
+the current session. There is no area-fill or structure-copy tool yet.
+
+## World care and troubleshooting
+
+- **Save another project:** pause, select **New world**, give it a name and confirm.
+  Your current world is kept. Use **Saved worlds → Load** to return.
+- **Move a build to another device:** export that world as JSON, transfer the file,
+  then choose **Import as new** on the other device. There is no automatic sync.
+- **Recover an accidental edit:** use Undo before switching worlds or reloading.
+  For older changes, import a previous JSON backup as a separate world.
+- **Saving failed:** keep the game open, export a backup and free some device
+  storage. Do not clear this site's data to make room. Switching is blocked if
+  the current world cannot be saved.
+- **Touch controls feel stuck:** lift all fingers, pause and return. Prefer
+  landscape orientation; use separate fingers for movement, looking and jumping.
+- **The game is slow:** choose **Graphics → Battery saver**, close other heavy
+  tabs and reduce clusters of glass and torches. Device performance varies.
+- **Mouse will not lock:** choose Keyboard + mouse again and enter the world;
+  otherwise use click-and-drag looking.
+- **It will not start offline:** first open the production/HTTPS version online
+  and wait for **Ready offline**. The development server is online-only.
+- **An update has not appeared:** reconnect, open the game, pause until Saved,
+  then reload. Avoid reloading while an important change is still unsaved.
 
 ## GitHub deployment
 

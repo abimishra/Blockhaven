@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TORCH } from './blocks.js';
+import { BLOCKS } from './blocks.js';
 import { SIZE } from './world.js';
 
 export function createTorchLighting(scene) {
@@ -13,7 +13,7 @@ export function createTorchLighting(scene) {
     refresh(world) {
       positions = [];
       for (const [key, block] of world.edits) {
-        if (block !== TORCH) continue;
+        if (!BLOCKS[block]?.light) continue;
         const [x, y, z] = world.endless ? key.split(',').map(Number)
           : [key % SIZE, Math.floor(key / (SIZE * SIZE)), Math.floor(key / SIZE) % SIZE];
         positions.push(new THREE.Vector3(x + 0.5, y + 0.8, z + 0.5));
@@ -26,6 +26,10 @@ export function createTorchLighting(scene) {
         light.intensity = nearest[index] ? 8 : 0;
         if (nearest[index]) light.position.copy(nearest[index]);
       });
+    },
+    dispose() {
+      lights.forEach(light => { scene.remove(light); light.dispose(); });
+      positions = [];
     },
   };
 }

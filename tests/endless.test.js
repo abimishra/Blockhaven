@@ -17,7 +17,8 @@ test('legacy generation and v1 restore remain byte-identical to the original isl
     assert.equal(restored.endless, false);
     assert.equal(JSON.parse(data).version, 1);
     assert.deepEqual(restored.blocks, world.blocks);
-    assert.equal(createHash('sha256').update(restored.blocks).digest('hex'), hash);
+    assert.ok(restored.blocks.every(block => block >= 0 && block <= 8), 'legacy natural block values stay unchanged');
+    assert.equal(createHash('sha256').update(Uint8Array.from(restored.blocks)).digest('hex'), hash);
   }
 });
 
@@ -165,7 +166,7 @@ test('malformed endless imports reject invalid revisions, coordinates, doors, pl
     { format: 'other' }, { terrain: 99 }, { terrain: 0 }, { version: 3 }, { seed: -1 }, { edits: null },
     { edits: [[0, 0, 0, 0]] }, { edits: [[0, HEIGHT, 0, 1]] },
     { edits: [[0.1, 1, 0, 1]] }, { edits: [[COORD_LIMIT, 1, 0, 1]] },
-    { edits: [[-COORD_LIMIT - 1, 1, 0, 1]] }, { edits: [[0, 1, 0, 999]] },
+    { edits: [[-COORD_LIMIT - 1, 1, 0, 1]] }, { edits: [[0, 1, 0, 65536]] },
     { edits: [[0, 1, 0]] }, { edits: [[0, 1, 0, 1], [0, 1, 0, 2]] },
     { edits: [[0, 39, 0, doorId(0)]] }, { edits: [[0, 1, 0, doorId(0, false, true)]] },
     { edits: [[0, 20, 0, doorId(0)], [0, 21, 0, doorId(1, false, true)]] },

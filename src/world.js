@@ -1,8 +1,8 @@
-import { BLOCKS, TORCH, doorId, doorInfo, blockShapes, isFullBlock } from './blocks.js';
+import { BLOCKS, doorId, doorInfo, blockShapes, isFullBlock, orientBlock, gateInfo, ladderSupport } from './blocks.js';
 import { generateChunk, COORD_LIMIT, CHUNK_LIMIT, TERRAIN_VERSION } from './terrain.js';
 import { restorePlayState } from './play-state.js';
 export { COORD_LIMIT, CHUNK_LIMIT } from './terrain.js';
-export { BLOCKS, DOOR, doorId, doorInfo, blockBounds } from './blocks.js';
+export { BLOCKS, DOOR, doorId, doorInfo, blockBounds, isOnLadder } from './blocks.js';
 
 export const SIZE = 64;
 export const HEIGHT = 40;
@@ -26,9 +26,10 @@ export class World {
     if (endless && ![1, 2].includes(terrain)) throw new Error('Unsupported terrain revision.');
     this.terrain = endless ? terrain : 0;
     this.playState = restorePlayState();
-    this.blocks = endless ? undefined : new Uint8Array(SIZE * SIZE * HEIGHT);
+    this.blocks = endless ? undefined : new Uint16Array(SIZE * SIZE * HEIGHT);
     this.chunks = new Map(); // Natural chunks only; edits live independently of this LRU.
     this.edits = new Map(); // Legacy numeric indices; endless "x,y,z" keys.
+    this.signs = new Map(); // Canonical coordinate keys in both world formats.
     if (!endless) this.generate();
   }
   // Practical endless range: integer cells [-1,000,000, 1,000,000) on both axes.
@@ -61,31 +62,73 @@ export class World {
     return chunk[x - cx * CHUNK + CHUNK * (z - cz * CHUNK + CHUNK * y)];
   }
   set(x, y, z, block) {
-    if (!this.inBounds(x, y, z) || y === 0 || !Number.isInteger(block) || block < 0 || block >= BLOCKS.length) return false;
+    if (!this.inBounds(x, y, z) || y === 0 || !Number.isInteger(block) || block < 0 || block >= BLOCKS.length || BLOCKS[block]?.spawnVehicle) return false;
     const i = this.endless ? `${x},${y},${z}` : indexOf(x, y, z);
-    if (this.recording && !this.recording.has(i)) this.recording.set(i, { cell: [x, y, z], before: this.get(x, y, z), edited: this.edits.has(i), edit: this.edits.get(i) });
+    this.recordCell(x, y, z);
+    this.signs.delete(`${x},${y},${z}`);
     if (!this.endless) this.blocks[i] = block;
     this.edits.set(i, block);
     return true;
+  }
+  recordCell(x, y, z) {
+    const key = this.endless ? `${x},${y},${z}` : indexOf(x, y, z);
+    if (this.recording && !this.recording.has(key)) this.recording.set(key, {
+      cell: [x, y, z], before: this.get(x, y, z), beforeText: this.getSignText(x, y, z),
+      edited: this.edits.has(key), edit: this.edits.get(key),
+    });
+  }
+  getSignText(x, y, z) { return this.signs.get(`${x},${y},${z}`) ?? ''; }
+  setSignText(x, y, z, text) {
+    if (!this.inBounds(x, y, z) || !BLOCKS[this.get(x, y, z)]?.sign || typeof text !== 'string') return { error: 'Aim at a standing sign to edit its label.' };
+    const cleaned = cleanSignText(text);
+    this.recordCell(x, y, z);
+    if (cleaned) this.signs.set(`${x},${y},${z}`, cleaned);
+    else this.signs.delete(`${x},${y},${z}`);
+    return { cells: [[x, y, z]] };
   }
   captureEdit(action) {
     if (this.recording) throw new Error('A world edit is already in progress.');
     const changes = this.recording = new Map();
     const rollback = () => {
-      for (const [key, { before, edited, edit }] of changes) {
+      for (const [key, { cell, before, beforeText, edited, edit }] of changes) {
         if (!this.endless) this.blocks[key] = before;
         if (edited) this.edits.set(key, edit);
         else this.edits.delete(key);
+        const signKey = cell.join(',');
+        if (beforeText) this.signs.set(signKey, beforeText);
+        else this.signs.delete(signKey);
       }
     };
     try {
       const result = action();
       if (result?.error) { rollback(); return { result, changes: [] }; }
-      return { result, changes: [...changes.values()].map(({ cell, before }) => ({ cell, before, after: this.get(...cell) })).filter(change => change.before !== change.after) };
+      return { result, changes: [...changes.values()].map(({ cell, before, beforeText }) => ({
+        cell, before, beforeText, after: this.get(...cell), afterText: this.getSignText(...cell),
+      })).filter(change => change.before !== change.after || change.beforeText !== change.afterText) };
     } catch (error) {
       rollback();
       throw error;
     } finally { this.recording = null; }
+  }
+  placeObject(x, y, z, baseId, orientation, player) {
+    const block = orientBlock(baseId, orientation), definition = BLOCKS[block];
+    if (!definition || definition.door || definition.spawnVehicle || y <= 0 || !this.inBounds(x, y, z)) return { error: 'Choose a placeable object within the world.' };
+    if (this.get(x, y, z)) return { error: 'Clear a cell for this object.' };
+    if (definition.floorSupport && !isFullBlock(this.get(x, y - 1, z))) return { error: 'This object needs a full solid floor block.' };
+    const wall = ladderSupport(block);
+    if (wall && !isFullBlock(this.get(x + wall[0], y, z + wall[1]))) return { error: 'Attach the ladder to a full solid wall block.' };
+    if (player && intersectsPlayer(x, y, z, player, block, this)) return { error: 'Step back to leave room for this object.' };
+    this.set(x, y, z, block);
+    return { cells: [[x, y, z]] };
+  }
+  toggleGate(x, y, z, player) {
+    const block = this.get(x, y, z), info = gateInfo(block);
+    if (!info) return { error: 'Aim at a gate to open or close it.' };
+    const definition = BLOCKS[block];
+    const next = definition.variants[info.orientation * 2 + Number(!info.open)];
+    if (player && intersectsPlayer(x, y, z, player, next, this)) return { error: 'Step away from the gate before moving it.' };
+    this.set(x, y, z, next);
+    return { cells: [[x, y, z]] };
   }
   placeDoor(x, y, z, orientation, player) {
     if (![x, y, z, orientation].every(Number.isInteger) || orientation < 0 || orientation > 3 || y <= 0 || !this.inBounds(x, y + 1, z)) return { error: 'A door needs two blocks of space within the world.' };
@@ -113,11 +156,23 @@ export class World {
     const id = this.get(x, y, z);
     if (!id) return { error: 'Aim at a nearby block first.' };
     if (y === 0) return { error: 'The foundation of the island cannot be mined.' };
-    const info = doorInfo(id);
-    const cells = info ? [[x, y - Number(info.upper), z], [x, y - Number(info.upper) + 1, z]] : [[x, y, z]];
-    const above = doorInfo(this.get(x, y + 1, z));
-    if (!info && above && !above.upper) cells.push([x, y + 1, z], [x, y + 2, z]);
-    if (this.get(x, y + 1, z) === TORCH) cells.push([x, y + 1, z]);
+    const cells = [[x, y, z]], seen = new Set([`${x},${y},${z}`]);
+    const include = (a, b, c) => {
+      const key = `${a},${b},${c}`;
+      if (b > 0 && this.inBounds(a, b, c) && this.get(a, b, c) && !seen.has(key)) {
+        seen.add(key); cells.push([a, b, c]);
+      }
+    };
+    for (let i = 0; i < cells.length; i++) {
+      const [a, b, c] = cells[i], info = doorInfo(this.get(a, b, c));
+      if (info) include(a, b + (info.upper ? -1 : 1), c);
+      const above = BLOCKS[this.get(a, b + 1, c)];
+      if (above?.floorSupport || above?.door && !above.door.upper) include(a, b + 1, c);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const support = ladderSupport(this.get(a + dx, b, c + dz));
+        if (support && support[0] === -dx && support[1] === -dz) include(a + dx, b, c + dz);
+      }
+    }
     for (const cell of cells) this.set(...cell, 0);
     return { cells };
   }
@@ -148,24 +203,24 @@ export class World {
     }
   }
   serialize(player, builder) {
+    const signs = this.signs.size ? [...this.signs].map(([key, text]) => [...key.split(',').map(Number), text]) : undefined;
     // v2 uses [x,y,z,block] edits and pins the procedural terrain revision.
     if (this.endless) return JSON.stringify({
       version: 2, format: 'blockhaven-endless', terrain: this.terrain, seed: this.seed,
-      edits: [...this.edits].map(([key, block]) => [...key.split(',').map(Number), block]), player, builder, play: this.playState,
+      edits: [...this.edits].map(([key, block]) => [...key.split(',').map(Number), block]), player, builder, play: this.playState, signs,
     });
-    return JSON.stringify({ version: 1, seed: this.seed, edits: [...this.edits], player, builder, play: this.playState });
+    return JSON.stringify({ version: 1, seed: this.seed, edits: [...this.edits], player, builder, play: this.playState, signs });
   }
   static restore(text) {
     const data = JSON.parse(text);
     if (data?.version === 2) return restoreEndless(data);
     if (!data || data.version !== 1 || !Number.isInteger(data.seed) || data.seed < 0 || data.seed > 0xffffffff || !Array.isArray(data.edits) || data.edits.length > SIZE * SIZE * HEIGHT) throw new Error('This is not a supported Blockhaven world.');
     for (const edit of data.edits) {
-      if (!Array.isArray(edit) || edit.length !== 2 || !Number.isInteger(edit[0]) || edit[0] < SIZE * SIZE || edit[0] >= SIZE * SIZE * HEIGHT || !Number.isInteger(edit[1]) || edit[1] < 0 || edit[1] >= BLOCKS.length) throw new Error('The world contains invalid blocks.');
+      if (!Array.isArray(edit) || edit.length !== 2 || !Number.isInteger(edit[0]) || edit[0] < SIZE * SIZE || edit[0] >= SIZE * SIZE * HEIGHT || !Number.isInteger(edit[1]) || edit[1] < 0 || edit[1] >= BLOCKS.length || BLOCKS[edit[1]]?.spawnVehicle) throw new Error('The world contains invalid blocks.');
     }
     const p = data.player;
     if (!p || !['x', 'y', 'z', 'yaw', 'pitch'].every(key => typeof p[key] === 'number' && Number.isFinite(p[key])) || p.x < 0.3 || p.x > SIZE - 0.3 || p.z < 0.3 || p.z > SIZE - 0.3 || p.y < 1 || p.y > HEIGHT + 4 || Math.abs(p.pitch) > Math.PI / 2 || Math.abs(p.yaw) > 1e6) throw new Error('The world contains an invalid player position.');
     const world = new World(data.seed);
-    world.playState = restorePlayState(data.play, world);
     for (const [i, block] of data.edits) { world.blocks[i] = block; world.edits.set(i, block); }
     for (const [i, block] of world.edits) {
       const info = doorInfo(block);
@@ -175,6 +230,8 @@ export class World {
     }
     const builder = data.builder === undefined ? { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false } : data.builder;
     if (!builder || !Array.isArray(builder.slots) || builder.slots.length !== 8 || !builder.slots.every(id => Number.isInteger(id) && id > 0 && BLOCKS[id] && BLOCKS[id].inventory !== false) || !Number.isInteger(builder.active) || builder.active < 0 || builder.active > 7 || typeof builder.flying !== 'boolean') throw new Error('The world contains invalid builder controls.');
+    restoreSigns(world, data.signs);
+    world.playState = restorePlayState(data.play, world);
     return { world, player: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch }, builder: { slots: [...builder.slots], active: builder.active, flying: builder.flying } };
   }
 }
@@ -183,12 +240,11 @@ function restoreEndless(data) {
       !Number.isInteger(data.seed) || data.seed < 0 || data.seed > 0xffffffff ||
       !Array.isArray(data.edits) || data.edits.length > 500_000) throw new Error('This is not a supported endless Blockhaven world.');
   const world = new World(data.seed, { endless: true, terrain: data.terrain });
-  world.playState = restorePlayState(data.play, world);
   for (const edit of data.edits) {
     if (!Array.isArray(edit) || edit.length !== 4) throw new Error('The world contains invalid blocks.');
     const [x, y, z, block] = edit;
     if (!world.inBounds(x, y, z) || y === 0 || !Number.isInteger(block) || block < 0 ||
-        block >= BLOCKS.length || world.isEdited(x, y, z)) throw new Error('The world contains invalid blocks.');
+        block >= BLOCKS.length || BLOCKS[block]?.spawnVehicle || world.isEdited(x, y, z)) throw new Error('The world contains invalid blocks.');
     world.set(x, y, z, block);
   }
   const p = data.player;
@@ -209,10 +265,26 @@ function restoreEndless(data) {
     if (!world.inBounds(x, otherY, z) ||
         world.get(x, otherY, z) !== doorId(info.orientation, info.open, !info.upper)) throw new Error('The world contains an incomplete door.');
   }
+  restoreSigns(world, data.signs);
+  world.playState = restorePlayState(data.play, world);
   return {
     world, player: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch },
     builder: { slots: [...builder.slots], active: builder.active, flying: builder.flying },
   };
+}
+function cleanSignText(text) {
+  return text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().split('\n').slice(0, 3).join('\n').slice(0, 96).trim();
+}
+function restoreSigns(world, signs) {
+  if (signs === undefined) return;
+  if (!Array.isArray(signs) || signs.length > 500_000) throw new Error('The world contains invalid sign labels.');
+  for (const entry of signs) {
+    if (!Array.isArray(entry) || entry.length !== 4) throw new Error('The world contains invalid sign labels.');
+    const [x, y, z, text] = entry;
+    if (!world.inBounds(x, y, z) || !BLOCKS[world.get(x, y, z)]?.sign || typeof text !== 'string' ||
+      !text || cleanSignText(text) !== text || world.signs.has(`${x},${y},${z}`)) throw new Error('The world contains invalid sign labels.');
+    world.signs.set(`${x},${y},${z}`, text);
+  }
 }
 export function intersectsPlayer(x, y, z, player, block = 1, world) {
   if (BLOCKS[block]?.solid === false) return false;
@@ -274,7 +346,7 @@ export function raycast(world, origin, direction, reach = 6) {
   while (traveled <= reach) {
     const block = world.get(...cell);
     if (block) {
-      if (isFullBlock(block)) return { cell: [...cell], normal };
+      if (isFullBlock(block)) return rayHit([...cell], normal, traveled);
       let nearest = null, nearestDistance = Infinity;
       for (const bounds of blockShapes(block, world, ...cell)) {
         let near = -Infinity, far = Infinity, face = [0, 0, 0], misses = false;
@@ -292,7 +364,7 @@ export function raycast(world, origin, direction, reach = 6) {
         }
         if (!misses && far >= Math.max(0, near) && Math.max(0, near) <= reach && Math.max(0, near) < nearestDistance) {
           nearestDistance = Math.max(0, near);
-          nearest = { cell: [...cell], normal: near < 0 ? normal : face };
+          nearest = rayHit([...cell], near < 0 ? normal : face, Math.max(0, near));
         }
       }
       if (nearest) return nearest;
@@ -306,4 +378,8 @@ export function raycast(world, origin, direction, reach = 6) {
     normal[axis] = -step[axis];
   }
   return null;
+}
+function rayHit(cell, normal, distance) {
+  // Keep the enumerable shape compatible with existing selection consumers.
+  return Object.defineProperty({ cell, normal }, 'distance', { value: distance, enumerable: false });
 }

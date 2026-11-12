@@ -38,6 +38,10 @@ export function createBlockAtlas() {
         if (x === 0 || y === 0) shade *= 0.75;
         if ((x === 2 || x === 13) && (y === 2 || y === 13)) shade *= 0.5;
       } else if (kind === 'gem' && (x + y) % 7 === 0) shade *= 1.25;
+      else if (kind === 'torch') {
+        color.set('#92633d');
+        if (x % 5 === 0) shade *= 0.7;
+      }
       else if (kind === 'flowers') {
         if ((x * 7 + y * 11) % 41 < 3) color.set(y % 2 ? '#f3d9d4' : '#f3df86');
       } else if (kind === 'leaves' && (x * 3 + y * 7) % 5 === 0) shade *= 0.73;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HEIGHT, SIZE, random } from './world.js';
 import { BLOCKS, blockBounds, blockShapes } from './blocks.js';
+import { validateCompanions } from './companion-state.js';
 
 const SPECIES = [
   { name: 'Wispuff', trait: 'Curious cloud — drifts closer to say hello', behavior: 'curious', color: '#daeaf3', accent: '#a8bedf', flight: 2.6, speed: 0.9 },
@@ -145,17 +146,61 @@ function model(species) {
   return [mergedBoxes(boxes), mergedBoxes(moving)];
 }
 
-export function createCreatures(world, center = { x: 32.5, z: 32.5 }) {
+/**
+ * Saved companions are validated copies; snapshot() is the persistence boundary.
+ * Distant followers relocate near center, while distant stays remain unloaded.
+ */
+export function createCreatures(world, center = { x: 32.5, z: 32.5 }, options = { companions: [] }) {
+  const records = new Map(validateCompanions(options.companions).map(record => [record.id, record]));
   const group = new THREE.Group();
   group.name = 'Friendly creatures';
   const rng = random((world.seed ^ 0x63d72af1) >>> 0);
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const glow = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#6f4a19', emissiveIntensity: 0.3 });
   const geometries = [], creatures = [];
+  const models = new Map();
+  const anchor = `${Math.floor(center.x / SIZE)},${Math.floor(center.z / SIZE)}`;
   let disposed = false;
+
+  const local = position => Math.abs(position.x - center.x) <= 40 && Math.abs(position.z - center.z) <= 40;
+  function safeSite(species, position, preserve = false) {
+    if (preserve && clear(world, position.x, position.y, position.z) &&
+        support(world, position.x, position.z) !== null) return { x: position.x, y: position.y, z: position.z };
+    for (let attempt = 0; attempt < 49; attempt++) {
+      const angle = attempt * 2.4, radius = attempt === 0 ? 0 : 2 + attempt * 0.13;
+      const x = position.x + Math.cos(angle) * radius, z = position.z + Math.sin(angle) * radius;
+      if (Math.abs(x) > 1e6 || Math.abs(z) > 1e6) continue;
+      const floor = support(world, x, z);
+      const y = floor === null ? null : floor + (species.flight || 0);
+      if (y !== null && clear(world, x, y, z)) return { x, y, z };
+    }
+    return null;
+  }
+
+  function addCreature(species, site, id, phase, heading, record = null) {
+    const root = new THREE.Group();
+    root.name = record?.name ?? species.name;
+    root.userData = {
+      id, species: species.name, name: root.name, trait: species.trait,
+      isCompanion: Boolean(record), mode: record?.mode ?? null,
+    };
+    root.position.set(site.x, site.y, site.z);
+    const skin = species.flight && species.behavior !== 'curious' ? glow : material;
+    const parts = models.get(species.name);
+    const body = new THREE.Mesh(parts[0], skin);
+    const appendages = new THREE.Mesh(parts[1], skin);
+    root.add(body, appendages);
+    group.add(root);
+    root.rotation.y = heading;
+    creatures.push({
+      species, root, body, appendages, home: site, phase, heading, record,
+      near: false, returningHome: false, moveSpeed: 0, visualY: site.y,
+    });
+  }
 
   for (const species of SPECIES) {
     const parts = model(species);
+    models.set(species.name, parts);
     geometries.push(...parts);
     for (let individual = 0; individual < 2; individual++) {
       let site = null;
@@ -178,27 +223,32 @@ export function createCreatures(world, center = { x: 32.5, z: 32.5 }) {
         break;
       }
       if (!site) continue;
-      const root = new THREE.Group();
-      root.name = species.name;
-      root.userData = { name: species.name, trait: species.trait };
-      root.position.set(site.x, site.y, site.z);
-      const skin = species.flight && species.behavior !== 'curious' ? glow : material;
-      const body = new THREE.Mesh(parts[0], skin);
-      const appendages = new THREE.Mesh(parts[1], skin);
-      root.add(body, appendages);
-      group.add(root);
       const phase = rng() * Math.PI * 2, heading = rng() * Math.PI * 2;
-      root.rotation.y = heading;
-      creatures.push({
-        species, root, body, appendages, home: site, phase, heading,
-        near: false, returningHome: false, moveSpeed: 0, visualY: site.y,
-      });
+      const id = `${species.name}:${individual}@${anchor}`;
+      if (!records.has(id)) addCreature(species, site, id, phase, heading);
     }
   }
+
+  // Distant stays remain data only: never query their terrain during a streamed reset.
+  function loadCompanions() {
+    for (const record of records.values()) {
+      if (creatures.some(creature => creature.record === record)) continue;
+      if (record.mode === 'stay' && !local(record)) continue;
+      const species = SPECIES.find(species => species.name === record.species);
+      const site = local(record) ? safeSite(species, record, true) :
+        safeSite(species, { x: center.x + 3, z: center.z });
+      if (site) {
+        Object.assign(record, site);
+        addCreature(species, site, record.id, 0, 0, record);
+      }
+    }
+  }
+  loadCompanions();
 
   function update(dt, elapsedSeconds, player) {
     if (disposed || !Number.isFinite(dt) || !Number.isFinite(elapsedSeconds)) return;
     dt = clamp(dt, 0, 0.1);
+    loadCompanions();
     for (const creature of creatures) {
       const { species, root, body, appendages, phase, home } = creature;
       const p = root.position, time = elapsedSeconds + phase;
@@ -214,7 +264,12 @@ export function createCreatures(world, center = { x: 32.5, z: 32.5 }) {
       let vz = Math.cos(creature.heading + Math.sin(time * 0.35) * 0.65);
       let speed = species.speed;
       const shy = species.behavior === 'hop' || species.behavior === 'flee';
-      if (near && (shy || species.behavior === 'curious')) {
+      if (creature.record) {
+        const following = creature.record.mode === 'follow' && Number.isFinite(player?.x) && Number.isFinite(player?.z);
+        vx = following ? dx / (distance || 1) : 0;
+        vz = following ? dz / (distance || 1) : 0;
+        speed = following && distance > 2.15 ? Math.min(3, (distance - 2) * 2) : 0;
+      } else if (near && (shy || species.behavior === 'curious')) {
         const sign = shy ? -1 : 1;
         vx = sign * dx / (distance || 1);
         vz = sign * dz / (distance || 1);
@@ -231,9 +286,11 @@ export function createCreatures(world, center = { x: 32.5, z: 32.5 }) {
         vx = (home.x - p.x) / homeDistance;
         vz = (home.z - p.z) / homeDistance;
       }
-      if (species.behavior === 'graze' && near) speed = 0;
-      if (species.behavior === 'sleep') speed *= near ? 1 : Math.max(0, Math.sin(time * 0.3) - 0.7);
-      if (species.behavior === 'hop') speed *= Math.max(0, Math.sin(time * 5));
+      if (!creature.record) {
+        if (species.behavior === 'graze' && near) speed = 0;
+        if (species.behavior === 'sleep') speed *= near ? 1 : Math.max(0, Math.sin(time * 0.3) - 0.7);
+        if (species.behavior === 'hop') speed *= Math.max(0, Math.sin(time * 5));
+      }
       const desiredSpeed = speed * Math.hypot(vx, vz);
       creature.moveSpeed += (desiredSpeed - creature.moveSpeed) * (1 - Math.exp(-8 * dt));
       if (desiredSpeed > 0.01) {
@@ -244,10 +301,23 @@ export function createCreatures(world, center = { x: 32.5, z: 32.5 }) {
       const floor = support(world, p.x, p.z);
       const restingY = floor === null ? p.y : floor + (species.flight || 0);
       const bob = species.flight ? Math.sin(time * 2) * 0.14 : 0;
-      const currentY = restingY + bob;
+      const staying = creature.record?.mode === 'stay';
+      const currentY = staying ? p.y : restingY + bob;
       // Re-sample edited terrain every frame, and recover if a new block encloses us.
       if (floor === null || !clear(world, p.x, currentY, p.z)) {
         root.visible = false;
+        if (creature.record) {
+          const site = safeSite(species, p);
+          if (site) {
+            p.set(site.x, site.y, site.z);
+            Object.assign(creature.record, site);
+            creature.visualY = site.y;
+            creature.moveSpeed = 0;
+            body.position.y = appendages.position.y = 0;
+            root.visible = true;
+          }
+          continue;
+        }
         for (let attempt = 0; attempt < 32; attempt++) {
           const angle = attempt * 2.4, radius = 1 + attempt * 0.18;
           const x = world.endless ? p.x + Math.cos(angle) * radius : clamp(p.x + Math.cos(angle) * radius, RADIUS, SIZE - RADIUS);
@@ -265,10 +335,11 @@ export function createCreatures(world, center = { x: 32.5, z: 32.5 }) {
       }
       root.visible = true;
       p.y = currentY;
-      const x = p.x + Math.sin(root.rotation.y) * creature.moveSpeed * dt;
-      const z = p.z + Math.cos(root.rotation.y) * creature.moveSpeed * dt;
+      const step = staying ? 0 : creature.moveSpeed * dt;
+      const x = p.x + Math.sin(root.rotation.y) * step;
+      const z = p.z + Math.cos(root.rotation.y) * step;
       const nextFloor = support(world, x, z);
-      const nextY = nextFloor === null ? null : nextFloor + (species.flight || 0) + bob;
+      const nextY = staying ? p.y : nextFloor === null ? null : nextFloor + (species.flight || 0) + bob;
       if (nextY !== null && Math.abs(nextY - p.y) <= 1.01 && clear(world, x, nextY, z)) {
         p.set(x, nextY, z);
       } else {
@@ -285,17 +356,18 @@ export function createCreatures(world, center = { x: 32.5, z: 32.5 }) {
       appendages.rotation.z = Math.sin(time * (species.flight ? 7 : 5)) * (species.flight ? 0.13 : 0.05);
       body.rotation.x = species.behavior === 'sleep' ? Math.sin(time * (near ? 3 : 0.6)) * 0.07 : 0;
       if (species.behavior === 'bounce') body.scale.set(1 + bounce * 0.15, 1 - bounce * 0.18, 1 + bounce * 0.15);
+      if (creature.record) Object.assign(creature.record, { x: p.x, y: p.y, z: p.z });
     }
   }
 
   function getNearby(player) {
     if (disposed || !player) return null;
     let closest = null, distance = 6;
-    for (const { root, species } of creatures) {
+    for (const { root } of creatures) {
       if (!root.visible) continue;
       const next = Math.hypot(root.position.x - player.x, root.position.y + 0.7 - player.y, root.position.z - player.z);
       if (next < distance) {
-        closest = { name: species.name, trait: species.trait };
+        closest = { ...root.userData };
         distance = next;
       }
     }
@@ -311,5 +383,55 @@ export function createCreatures(world, center = { x: 32.5, z: 32.5 }) {
     group.clear();
   }
 
-  return { group, update, getNearby, dispose };
+  function snapshot() {
+    return validateCompanions([...records.values()]);
+  }
+
+  function befriend(player, name) {
+    if (disposed) return { error: 'These creatures are no longer here.' };
+    if (records.size >= 3) return { error: 'You can have at most three companions.' };
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 32) return { error: 'Choose a name of 1–32 characters.' };
+    let closest = null, distance = 6;
+    for (const creature of creatures) {
+      if (creature.record || !creature.root.visible) continue;
+      const p = creature.root.position;
+      const next = Math.hypot(p.x - player?.x, p.y + 0.7 - player?.y, p.z - player?.z);
+      if (next < distance) { closest = creature; distance = next; }
+    }
+    if (!closest) return { error: 'Move within six blocks of a wild creature.' };
+    const site = safeSite(closest.species, closest.root.position, true);
+    if (!site) return { error: 'There is no safe place for this companion nearby.' };
+    const record = {
+      id: closest.root.userData.id, species: closest.species.name, name: name.trim(), mode: 'follow', ...site,
+    };
+    records.set(record.id, record);
+    closest.record = record;
+    closest.root.position.set(site.x, site.y, site.z);
+    closest.moveSpeed = 0;
+    closest.root.name = record.name;
+    Object.assign(closest.root.userData, { name: record.name, isCompanion: true, mode: record.mode });
+    return { companion: { ...record } };
+  }
+
+  function changeCompanion(id, field, value) {
+    const record = records.get(id);
+    if (disposed || !record) return { error: 'Companion not found.' };
+    if (field === 'mode' ? !['follow', 'stay'].includes(value) :
+      typeof value !== 'string' || !value.trim() || value.trim().length > 32) return { error: 'Invalid companion setting.' };
+    record[field] = field === 'name' ? value.trim() : value;
+    const creature = creatures.find(creature => creature.record === record);
+    if (creature) {
+      creature.root.userData[field] = record[field];
+      creature.root.name = record.name;
+      creature.moveSpeed = 0;
+    }
+    loadCompanions();
+    return { companion: { ...record } };
+  }
+
+  return {
+    group, update, getNearby, dispose, snapshot, befriend,
+    setMode: (id, mode) => changeCompanion(id, 'mode', mode),
+    rename: (id, name) => changeCompanion(id, 'name', name),
+  };
 }

@@ -98,7 +98,7 @@ Keyboard shortcuts remain available with either layout.
 
 | Action | iPad | Desktop |
 | --- | --- | --- |
-| Move | Left thumbstick | WASD / arrow keys |
+| Move | Left thumbstick | WASD / arrow keys on foot; WASD in flight |
 | Look | Drag the right side of the screen | Mouse (click Enter to capture) |
 | Jump | ↑ | Space |
 | Mine | Tap − once | Left click |
@@ -106,7 +106,7 @@ Keyboard shortcuts remain available with either layout.
 | Select block | Tap hotbar | 1–8 / mouse wheel |
 | All materials | Blocks button | B / Blocks button |
 | Toggle flight | Fly button | F / Fly button |
-| Rise / descend in flight | Tap ↑ / ↓ | Tap Space / Shift |
+| Rise / descend in flight | Tap ↑ / ↓ | Tap ↑ / ↓ (or Space / Shift) |
 | Open / close aimed door | Open / Close door button | E |
 | Creature companions | Friends button | P / Friends button |
 | Discovery journal | Journal button | J / Journal button |
@@ -175,7 +175,9 @@ endless terrain does not yet include water simulation or oceans; the original
 island keeps its decorative ocean.
 
 **Flight:** turn Fly on, steer with the thumbstick or WASD, and tap the up/down
-controls to move one block vertically per tap. Flight respects walls and the
+controls or keyboard arrow keys to move one block vertically per tap. Space and
+Shift also rise and descend. Holding a key does not repeat altitude changes.
+Arrow keys move forward/backward when flight is off. Flight respects walls and the
 legacy island boundary; it is not noclip. The ceiling is three blocks above the 40-block
 build height. Turning flight off restores gravity, without fall damage.
 

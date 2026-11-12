@@ -552,6 +552,7 @@ async function start() {
     keys.add(event.code);
     if (event.code === 'Space' && !event.repeat) jumpOrRise();
     if (builder.flying && ['ShiftLeft', 'ShiftRight'].includes(event.code) && !event.repeat) changeHeight(-1);
+    if (builder.flying && !event.repeat && ['ArrowUp', 'ArrowDown'].includes(event.code)) changeHeight(event.code === 'ArrowUp' ? 1 : -1);
     if (/^Digit[1-8]$/.test(event.code)) selectSlot(Number(event.code.slice(-1)) - 1);
   });
   addEventListener('keyup', event => keys.delete(event.code));
@@ -833,7 +834,7 @@ async function start() {
   }
   function physics(dt) {
     const startX = player.x, startY = player.y, startZ = player.z;
-    let forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) + joystick.y;
+    let forward = Number(keys.has('KeyW') || !builder.flying && keys.has('ArrowUp')) - Number(keys.has('KeyS') || !builder.flying && keys.has('ArrowDown')) + joystick.y;
     let right = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + joystick.x;
     const length = Math.hypot(forward, right);
     if (length > 1) { forward /= length; right /= length; }

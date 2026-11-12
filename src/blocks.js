@@ -51,9 +51,24 @@ for (let orientation = 0; orientation < 4; orientation++) {
 }
 export const doorId = (orientation, open = false, upper = false) => DOOR + orientation * 4 + Number(open) * 2 + Number(upper);
 export const doorInfo = block => BLOCKS[block]?.door;
+export const STAIRS = BLOCKS.length;
+for (let orientation = 0; orientation < 4; orientation++) BLOCKS.push({
+  name: 'Oak Stairs', color: '#bc935f', category: 'Shapes', texture: 'planks',
+  inventory: orientation === 0, stairs: orientation,
+});
+export const SLAB = BLOCKS.length;
+BLOCKS.push({ name: 'Oak Slab', color: '#bc935f', category: 'Shapes', texture: 'planks', slab: true });
+export const STONE_SLAB = BLOCKS.length;
+BLOCKS.push({ name: 'Stone Slab', color: '#98a3a2', category: 'Shapes', texture: 'noise', slab: true });
+export const FENCE = BLOCKS.length;
+BLOCKS.push({ name: 'Oak Fence', color: '#bc935f', category: 'Shapes', texture: 'planks', fence: true });
+export const TORCH = BLOCKS.length;
+BLOCKS.push({ name: 'Torch', color: '#f5bc63', category: 'Lighting', texture: 'torch', solid: false });
 const FULL = { min: [0, 0, 0], max: [1, 1, 1] };
 export function blockBounds(block) {
   if (!block) return null;
+  if (BLOCKS[block].slab) return { min: [0, 0, 0], max: [1, 0.5, 1] };
+  if (block === TORCH) return { min: [0.375, 0, 0.375], max: [0.625, 0.875, 0.625] };
   const door = doorInfo(block);
   if (!door) return FULL;
   const { orientation, open } = door;
@@ -64,4 +79,40 @@ export function blockBounds(block) {
   if (orientation === 1) return { min: [0, 0, 0.875], max: [1, 1, 1] };
   if (orientation === 2) return { min: [0.875, 0, 0], max: [1, 1, 1] };
   return { min: [0, 0, 0], max: [1, 1, 0.125] };
+}
+
+export function blockShapes(block, world, x = 0, y = 0, z = 0) {
+  if (!block) return [];
+  const definition = BLOCKS[block];
+  if (definition.stairs !== undefined) {
+    const upper = [
+      { min: [0, 0.5, 0], max: [1, 1, 0.5] },
+      { min: [0, 0.5, 0], max: [0.5, 1, 1] },
+      { min: [0, 0.5, 0.5], max: [1, 1, 1] },
+      { min: [0.5, 0.5, 0], max: [1, 1, 1] },
+    ][definition.stairs];
+    return [{ min: [0, 0, 0], max: [1, 0.5, 1] }, upper];
+  }
+  if (definition.fence) {
+    const shapes = [{ min: [0.375, 0, 0.375], max: [0.625, 1, 0.625] }];
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const neighbor = BLOCKS[world?.get(x + dx, y, z + dz)];
+      if (!neighbor || !(neighbor.fence || !neighbor.door && !neighbor.slab && neighbor.stairs === undefined && neighbor.solid !== false)) continue;
+      for (const height of [0.3, 0.7]) shapes.push({
+        min: [dx < 0 ? 0 : 0.4375, height, dz < 0 ? 0 : 0.4375],
+        max: [dx > 0 ? 1 : 0.5625, height + 0.15, dz > 0 ? 1 : 0.5625],
+      });
+    }
+    return shapes;
+  }
+  if (block === TORCH) return [
+    { min: [0.4375, 0, 0.4375], max: [0.5625, 0.65, 0.5625] },
+    { min: [0.375, 0.65, 0.375], max: [0.625, 0.875, 0.625], emissive: true },
+  ];
+  return [blockBounds(block)];
+}
+
+export function isFullBlock(block) {
+  const definition = BLOCKS[block];
+  return Boolean(definition && !definition.door && !definition.slab && !definition.fence && definition.stairs === undefined && definition.solid !== false);
 }

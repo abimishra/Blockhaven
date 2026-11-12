@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HEIGHT, SIZE, random } from './world.js';
+import { BLOCKS, blockBounds, blockShapes } from './blocks.js';
 
 const SPECIES = [
   { name: 'Wispuff', trait: 'Curious cloud — drifts closer to say hello', behavior: 'curious', color: '#daeaf3', accent: '#a8bedf', flight: 2.6, speed: 0.9 },
@@ -22,7 +23,7 @@ function ground(world, x, z) {
   z = Math.floor(z);
   for (let y = HEIGHT - 1; y >= 0; y--) {
     const block = world.get(x, y, z);
-    if (block && (!(block === 5 || block === 6) || world.isEdited(x, y, z))) return y + 1;
+    if (block && BLOCKS[block].solid !== false && (!(block === 5 || block === 6) || world.isEdited(x, y, z))) return y + blockBounds(block).max[1];
   }
   return null;
 }
@@ -48,7 +49,10 @@ function clear(world, x, y, z) {
   for (let ix = Math.floor(x - RADIUS); ix <= Math.floor(x + RADIUS); ix++)
     for (let iz = Math.floor(z - RADIUS); iz <= Math.floor(z + RADIUS); iz++)
       for (let iy = Math.floor(y + 0.02); iy <= Math.floor(y + BODY_HEIGHT); iy++)
-        if (world.get(ix, iy, iz)) return false;
+        if (BLOCKS[world.get(ix, iy, iz)]?.solid !== false && blockShapes(world.get(ix, iy, iz), world, ix, iy, iz).some(bounds =>
+          ix + bounds.min[0] < x + RADIUS && ix + bounds.max[0] > x - RADIUS &&
+          iz + bounds.min[2] < z + RADIUS && iz + bounds.max[2] > z - RADIUS &&
+          iy + bounds.min[1] < y + BODY_HEIGHT && iy + bounds.max[1] > y + 0.02)) return false;
   return true;
 }
 

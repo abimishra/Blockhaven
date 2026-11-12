@@ -1,4 +1,4 @@
-import { BLOCKS, doorId, doorInfo, blockBounds } from './blocks.js';
+import { BLOCKS, TORCH, doorId, doorInfo, blockShapes, isFullBlock } from './blocks.js';
 import { generateChunk, COORD_LIMIT, CHUNK_LIMIT, TERRAIN_VERSION } from './terrain.js';
 export { COORD_LIMIT, CHUNK_LIMIT } from './terrain.js';
 export { BLOCKS, DOOR, doorId, doorInfo, blockBounds } from './blocks.js';
@@ -66,7 +66,7 @@ export class World {
   placeDoor(x, y, z, orientation, player) {
     if (![x, y, z, orientation].every(Number.isInteger) || orientation < 0 || orientation > 3 || y <= 0 || !this.inBounds(x, y + 1, z)) return { error: 'A door needs two blocks of space within the world.' };
     if (this.get(x, y, z) || this.get(x, y + 1, z)) return { error: 'Clear two blocks of space for the door.' };
-    if (!this.get(x, y - 1, z) || doorInfo(this.get(x, y - 1, z))) return { error: 'Place the door on a solid floor.' };
+    if (!isFullBlock(this.get(x, y - 1, z))) return { error: 'Place the door on a full solid floor block.' };
     const lower = doorId(orientation);
     if (intersectsPlayer(x, y, z, player, lower) || intersectsPlayer(x, y + 1, z, player, lower)) return { error: 'Step back to leave room for the door.' };
     this.set(x, y, z, lower);
@@ -93,6 +93,7 @@ export class World {
     const cells = info ? [[x, y - Number(info.upper), z], [x, y - Number(info.upper) + 1, z]] : [[x, y, z]];
     const above = doorInfo(this.get(x, y + 1, z));
     if (!info && above && !above.upper) cells.push([x, y + 1, z], [x, y + 2, z]);
+    if (this.get(x, y + 1, z) === TORCH) cells.push([x, y + 1, z]);
     for (const cell of cells) this.set(...cell, 0);
     return { cells };
   }
@@ -187,9 +188,9 @@ function restoreEndless(data) {
     builder: { slots: [...builder.slots], active: builder.active, flying: builder.flying },
   };
 }
-export function intersectsPlayer(x, y, z, player, block = 1) {
-  const bounds = blockBounds(block);
-  return bounds && x + bounds.min[0] < player.x + 0.3 && x + bounds.max[0] > player.x - 0.3 && z + bounds.min[2] < player.z + 0.3 && z + bounds.max[2] > player.z - 0.3 && y + bounds.min[1] < player.y + 1.75 && y + bounds.max[1] > player.y;
+export function intersectsPlayer(x, y, z, player, block = 1, world) {
+  if (BLOCKS[block]?.solid === false) return false;
+  return blockShapes(block, world, x, y, z).some(bounds => x + bounds.min[0] < player.x + 0.3 && x + bounds.max[0] > player.x - 0.3 && z + bounds.min[2] < player.z + 0.3 && z + bounds.max[2] > player.z - 0.3 && y + bounds.min[1] < player.y + 1.75 && y + bounds.max[1] > player.y);
 }
 export function collides(world, player) {
   const low = world.endless ? -COORD_LIMIT : 0, high = world.endless ? COORD_LIMIT : SIZE;
@@ -197,11 +198,32 @@ export function collides(world, player) {
   for (let x = Math.floor(player.x - 0.3); x <= Math.floor(player.x + 0.3); x++)
     for (let y = Math.floor(player.y); y <= Math.floor(player.y + 1.75); y++)
       for (let z = Math.floor(player.z - 0.3); z <= Math.floor(player.z + 0.3); z++)
-        if (intersectsPlayer(x, y, z, player, world.get(x, y, z))) return true;
+        if (intersectsPlayer(x, y, z, player, world.get(x, y, z), world)) return true;
   return false;
 }
 export function spawn(world) {
   return { x: 32.5, y: world.surface(32, 32) + 1.01, z: 32.5, yaw: -0.6, pitch: -0.15 };
+}
+
+export function moveHorizontal(world, player, dx, dz, grounded) {
+  for (const [axis, delta] of [['x', dx], ['z', dz]]) {
+    if (!delta) continue;
+    const previous = player[axis], previousY = player.y;
+    player[axis] += delta;
+    if (!collides(world, player)) continue;
+    if (grounded) {
+      player.y += 0.501;
+      if (!collides(world, player)) {
+        const destination = player[axis];
+        player[axis] = previous;
+        const headroom = !collides(world, player);
+        player[axis] = destination;
+        if (headroom) continue;
+      }
+    }
+    player[axis] = previous;
+    player.y = previousY;
+  }
 }
 
 // Grid traversal selects the first solid cell, including its entry face.
@@ -215,22 +237,28 @@ export function raycast(world, origin, direction, reach = 6) {
   while (traveled <= reach) {
     const block = world.get(...cell);
     if (block) {
-      if (!doorInfo(block)) return { cell: [...cell], normal };
-      const bounds = blockBounds(block);
-      let near = -Infinity, far = Infinity, face = [0, 0, 0], misses = false;
-      for (let axis = 0; axis < 3; axis++) {
-        const low = cell[axis] + bounds.min[axis], high = cell[axis] + bounds.max[axis];
-        if (direction[axis] === 0) {
-          if (origin[axis] < low || origin[axis] > high) misses = true;
-          continue;
+      if (isFullBlock(block)) return { cell: [...cell], normal };
+      let nearest = null, nearestDistance = Infinity;
+      for (const bounds of blockShapes(block, world, ...cell)) {
+        let near = -Infinity, far = Infinity, face = [0, 0, 0], misses = false;
+        for (let axis = 0; axis < 3; axis++) {
+          const low = cell[axis] + bounds.min[axis], high = cell[axis] + bounds.max[axis];
+          if (direction[axis] === 0) {
+            if (origin[axis] < low || origin[axis] > high) misses = true;
+            continue;
+          }
+          const a = (low - origin[axis]) / direction[axis], b = (high - origin[axis]) / direction[axis];
+          if (Math.min(a, b) > near) {
+            near = Math.min(a, b); face = [0, 0, 0]; face[axis] = -Math.sign(direction[axis]);
+          }
+          far = Math.min(far, Math.max(a, b));
         }
-        const a = (low - origin[axis]) / direction[axis], b = (high - origin[axis]) / direction[axis];
-        if (Math.min(a, b) > near) {
-          near = Math.min(a, b); face = [0, 0, 0]; face[axis] = -Math.sign(direction[axis]);
+        if (!misses && far >= Math.max(0, near) && Math.max(0, near) <= reach && Math.max(0, near) < nearestDistance) {
+          nearestDistance = Math.max(0, near);
+          nearest = { cell: [...cell], normal: near < 0 ? normal : face };
         }
-        far = Math.min(far, Math.max(a, b));
       }
-      if (!misses && far >= Math.max(0, near) && Math.max(0, near) <= reach) return { cell: [...cell], normal: face };
+      if (nearest) return nearest;
     }
     const axis = distance[0] <= distance[1] && distance[0] <= distance[2] ? 0 : distance[1] <= distance[2] ? 1 : 2;
     traveled = distance[axis];

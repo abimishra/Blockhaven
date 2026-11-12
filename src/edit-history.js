@@ -22,9 +22,14 @@ export class EditHistory {
     const changes = source.at(-1);
     if (!changes) return { error: `Nothing to ${side === 'before' ? 'undo' : 'redo'} yet.` };
     const expected = side === 'before' ? 'after' : 'before';
-    if (changes.some(change => this.world.get(...change.cell) !== change[expected])) return { error: 'Those blocks have changed. This action cannot be restored safely.' };
+    if (changes.some(change => this.world.get(...change.cell) !== change[expected] ||
+      this.world.getSignText(...change.cell) !== change[`${expected}Text`])) return { error: 'Those blocks have changed. This action cannot be restored safely.' };
     const { result } = this.world.captureEdit(() => {
-      for (const change of changes) this.world.set(...change.cell, change[side]);
+      for (const change of changes) {
+        this.world.set(...change.cell, change[side]);
+        if (change[`${side}Text`]) this.world.setSignText(...change.cell, change[`${side}Text`]);
+        else if (this.world.getSignText(...change.cell)) this.world.setSignText(...change.cell, '');
+      }
       if (collides(this.world, player)) return { error: 'Step away before restoring blocks here.' };
       return { cells: changes.map(change => change.cell) };
     });

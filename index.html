@@ -24,7 +24,7 @@
       <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small></div>
       <div id="creature-label" role="status"></div>
-      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button></div>
+      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Rovers</button><button id="factory-toggle">Factories</button></div>
       <div id="look-zone" aria-label="Drag to look around"></div>
       <div id="joystick" aria-label="Drag to move"><div id="stick"></div></div>
       <div class="touch-actions">
@@ -34,7 +34,7 @@
       <footer class="bottom-bar">
         <div class="builder-toolbar"><button id="inventory-toggle">▦ Blocks</button><span id="active-block">Grass</span><button id="flight-toggle" aria-pressed="false">Fly: off</button></div>
         <div id="hotbar" role="toolbar" aria-label="Building blocks"></div>
-        <div class="desktop-hint">WASD <span>move</span> &nbsp; B <span>blocks</span> &nbsp; F <span>fly</span> &nbsp; E <span>door</span> &nbsp; HOLD ↑ / ↓ <span>up / down in flight</span></div>
+        <div class="desktop-hint">WASD <span>move / drive</span> &nbsp; B <span>blocks</span> &nbsp; F <span>fly</span> &nbsp; E <span>use / drive / exit</span> &nbsp; HOLD ↑ / ↓ <span>up / down in flight</span></div>
         <div class="touch-hint">Thumbstick to move · Drag right to look · Tap − to mine or + to build</div>
       </footer>
     </div>
@@ -90,6 +90,35 @@
       <ul id="friend-list"></ul>
       <p id="friends-message" role="status"></p>
       <button id="friends-close">Back to world</button>
+    </dialog>
+    <dialog id="sign-dialog" class="play-dialog" aria-labelledby="sign-title">
+      <h2 id="sign-title">Write on your sign</h2>
+      <form id="sign-form">
+        <label for="sign-text">Sign text (up to 96 characters)</label>
+        <textarea id="sign-text" maxlength="96" rows="3" autocomplete="off"></textarea>
+        <p id="sign-message" role="status"></p>
+        <button type="submit">Save sign</button>
+      </form>
+      <button id="sign-close">Cancel</button>
+    </dialog>
+    <dialog id="garage-dialog" class="play-dialog" aria-labelledby="garage-title">
+      <h2 id="garage-title">Your city rovers</h2>
+      <p id="garage-count"></p>
+      <ul id="garage-list"></ul>
+      <p id="garage-message" role="status"></p>
+      <button id="garage-close">Back to world</button>
+    </dialog>
+    <dialog id="factory-dialog" class="play-dialog" aria-labelledby="factory-title">
+      <h2 id="factory-title">Your creative factories</h2>
+      <p id="factory-status"></p>
+      <p id="factory-detail"></p>
+      <div id="factory-settings" hidden><label for="factory-resource">Extractor resource</label><select id="factory-resource"></select></div>
+      <p id="factory-stock"></p>
+      <button id="factory-collect" hidden>Collect stored resources</button>
+      <p id="factory-collection"></p>
+      <p>Iron Ore becomes Iron, Stone becomes Brick, and Rough Crystal becomes Amethyst. Place all connected machines at the same height, with outputs facing the next machine.</p>
+      <p id="factory-message" role="status"></p>
+      <button id="factory-close">Back to world</button>
     </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>

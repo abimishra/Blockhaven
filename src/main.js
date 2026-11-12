@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import './style.css';
-import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, moveHorizontal, moveFlight, spawn, raycast, intersectsPlayer, random } from './world.js';
-import { STAIRS, TORCH, blockShapes, isFullBlock } from './blocks.js';
+import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, moveHorizontal, moveFlight, spawn, raycast, random } from './world.js';
+import { blockShapes, isFullBlock, gateInfo, isOnLadder, orientBlock, FACTORY_RESOURCES, machineDirection } from './blocks.js';
+import { createSignLabels } from './sign-labels.js';
+import { createVehicles, findVehicleExit } from './vehicles.js';
+import { createFactories } from './factories.js';
 import { createHeldTool } from './held-tool.js';
 import { createCreatures } from './creatures.js';
 import { createBlockAtlas } from './textures.js';
@@ -110,6 +113,11 @@ async function start() {
   const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffc36c });
   const torchLighting = createTorchLighting(scene);
   torchLighting.refresh(world);
+  const signLabels = createSignLabels(scene);
+  signLabels.refresh(world);
+  let vehicles = createVehicles(scene, world, world.playState.vehicles);
+  let drivingId = world.playState.drivingId ?? null;
+  let factories = createFactories(scene, world, world.playState.factories);
   const faces = [
     { n: [1, 0, 0], v: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
     { n: [-1, 0, 0], v: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
@@ -152,7 +160,7 @@ async function start() {
           for (let i = 0; i < 4; i++) {
             positions.push(x - cx * CHUNK + bounds.min[0] + v[i][0] * (bounds.max[0] - bounds.min[0]), y + bounds.min[1] + v[i][1] * (bounds.max[1] - bounds.min[1]), z - cz * CHUNK + bounds.min[2] + v[i][2] * (bounds.max[2] - bounds.min[2]));
             normals.push(...n);
-            uvs.push((tile + 0.015 + uv[i][0] * 0.97) / atlas.count, 0.015 + uv[i][1] * 0.97);
+            uvs.push(...atlas.uvFor(tile, ...uv[i]));
             colors.push(shade, shade, shade);
           }
           indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -218,14 +226,10 @@ async function start() {
     else for (let x = 0; x < SIZE / CHUNK; x++) for (let z = 0; z < SIZE / CHUNK; z++) rebuildChunk(x, z);
   }
   rebuildWorld();
-  function editBlock(x, y, z, block) {
-    if (!history.run(() => world.set(x, y, z, block))) return false;
-    rebuildCells([[x, y, z]]);
-    audio.play('build');
-    return true;
-  }
   function rebuildCells(cells) {
     torchLighting.refresh(world);
+    signLabels.refresh(world);
+    factories.refresh();
     const affected = new Set();
     for (const [x, y, z] of cells) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (world.inBounds(x + dx, y, z + dz)) affected.add(`${Math.floor((x + dx) / CHUNK)},${Math.floor((z + dz) / CHUNK)}`);
@@ -240,6 +244,7 @@ async function start() {
   }
   function restoreEdit(redo = false) {
     if (!playing) return;
+    if (drivingId) { toast('Exit the rover before undoing a build.'); return; }
     const result = redo ? history.redo(player) : history.undo(player);
     if (result.error) { toast(result.error); return; }
     rebuildCells(result.cells);
@@ -348,7 +353,7 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog']) if ($(id).open) $(id).close();
     inventory.close();
     playing = false;
     audio.suspend();
@@ -469,7 +474,7 @@ async function start() {
   }
   function openFriends() { openUtilityDialog('friends-dialog', () => { renderFriends(); $('friends-message').textContent = ''; }); }
   $('friends-toggle').addEventListener('click', openFriends);
-  for (const name of ['friends', 'journal']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       playing = resumeAfterUtility; resumeAfterUtility = false;
@@ -498,15 +503,94 @@ async function start() {
     event.preventDefault();
     companionAction(creatures.befriend(player, $('friend-name').value));
   });
+  let signCell = null;
+  $('sign-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!signCell) return;
+    const result = history.run(() => world.setSignText(...signCell, $('sign-text').value));
+    if (result?.error) { $('sign-message').textContent = result.error; return; }
+    if (result?.cells) rebuildCells(result.cells);
+    $('sign-dialog').close();
+  });
+  function snapshotVehicles() {
+    world.playState.vehicles = vehicles.snapshot();
+    world.playState.drivingId = drivingId;
+  }
+  function exitRover() {
+    const car = vehicles.get(drivingId);
+    if (!car) return;
+    const exit = findVehicleExit(world, car, player, vehicles.playerCollides);
+    if (!exit) { toast('There is no clear exit. Drive away from the obstruction first.'); return; }
+    player = exit; drivingId = null; velocity = 0; grounded = false;
+    releaseInput(); updateFlightUI(); snapshotVehicles(); markDirty();
+    toast('Out of the rover. Walk or fly normally.');
+  }
+  function renderGarage() {
+    const records = vehicles.snapshot();
+    $('garage-count').textContent = `${records.length} / 4 rovers in this world`;
+    $('garage-list').replaceChildren(...records.map((record, index) => {
+      const card = document.createElement('li'), label = document.createElement('p');
+      label.textContent = `Rover ${index + 1} - ${Math.floor(record.x)} / ${Math.floor(record.y)} / ${Math.floor(record.z)}`;
+      const remove = document.createElement('button');
+      remove.textContent = 'Remove parked rover';
+      remove.disabled = record.id === drivingId || Math.hypot(record.x - player.x, record.y - player.y, record.z - player.z) > 5;
+      remove.addEventListener('click', () => {
+        const result = vehicles.remove(record.id);
+        if (result.error) { $('garage-message').textContent = result.error; return; }
+        snapshotVehicles(); markDirty(); renderGarage(); save();
+      });
+      card.append(label, remove); return card;
+    }));
+    $('garage-message').textContent = 'Stand within five blocks of an empty rover to remove it. Rover actions do not use block Undo.';
+  }
+  $('garage-toggle').addEventListener('click', () => openUtilityDialog('garage-dialog', renderGarage));
+  let factoryCell = null;
+  function renderFactory() {
+    const machine = factoryCell && factories.inspect(...factoryCell);
+    $('factory-title').textContent = machine ? BLOCKS[machine.id].name : 'Your creative factories';
+    $('factory-status').textContent = machine ? machine.status : 'Aim at a machine and tap Inspect machine (or E) to see power, cargo and storage.';
+    $('factory-settings').hidden = machine?.kind !== 'extractor';
+    if (machine?.kind === 'extractor') {
+      $('factory-resource').replaceChildren(...[FACTORY_RESOURCES.ironOre, FACTORY_RESOURCES.stone, FACTORY_RESOURCES.roughCrystal].map(id => {
+        const option = document.createElement('option');
+        option.value = id; option.textContent = BLOCKS[id].name; return option;
+      }));
+      $('factory-resource').value = String(machine.resource);
+    }
+    const [dx, dz] = machine ? machineDirection(machine.id) : [0, 0];
+    $('factory-detail').textContent = !machine ? 'Production pauses in menus and while the game is closed. Building remains unlimited.'
+      : machine.kind === 'generator' ? 'Free creative power. No fuel, cables, explosions or damage.'
+        : machine.kind === 'storage' ? 'Collect the contents to keep a per-world production tally.'
+          : `Output faces ${dx < 0 ? 'west (-X)' : dx > 0 ? 'east (+X)' : dz < 0 ? 'north (-Z)' : 'south (+Z)'}. Cargo: ${machine.cargo ? BLOCKS[machine.cargo.id].name : 'none'}.`;
+    $('factory-stock').textContent = machine?.stock.length ? machine.stock.map(([id, count]) => `${BLOCKS[id].name}: ${count}`).join(' / ') : '';
+    $('factory-collect').hidden = machine?.kind !== 'storage';
+    $('factory-collect').disabled = !machine?.stock.length;
+    const collected = factories.collection();
+    $('factory-collection').textContent = `Collected in this world: ${collected.length ? collected.map(([id, count]) => `${BLOCKS[id].name} ${count}`).join(' / ') : 'nothing yet'}.`;
+  }
+  $('factory-toggle').addEventListener('click', () => { factoryCell = null; openUtilityDialog('factory-dialog', renderFactory); });
+  $('factory-resource').addEventListener('change', event => {
+    const result = factories.setResource(...factoryCell, Number(event.target.value));
+    if (result.error) { $('factory-message').textContent = result.error; return; }
+    world.playState.factories = factories.snapshot(); markDirty(); renderFactory(); save();
+  });
+  $('factory-collect').addEventListener('click', () => {
+    const result = factories.collect(...factoryCell);
+    if (result.error) { $('factory-message').textContent = result.error; return; }
+    world.playState.factories = factories.snapshot(); markDirty(); renderFactory(); save();
+    $('factory-message').textContent = `Collected ${result.collected} resources. Creative building is still unlimited.`;
+  });
   function updateFlightUI() {
     $('flight-toggle').setAttribute('aria-pressed', String(builder.flying));
     $('flight-toggle').textContent = builder.flying ? 'Fly: on' : 'Fly: off';
-    $('jump').setAttribute('aria-label', builder.flying ? 'Rise one block' : 'Jump');
-    $('jump').querySelector('small').textContent = builder.flying ? 'UP' : 'JUMP';
+    $('flight-toggle').disabled = Boolean(drivingId);
+    $('jump').setAttribute('aria-label', drivingId ? 'Hold to brake' : builder.flying ? 'Rise one block' : 'Jump');
+    $('jump').querySelector('small').textContent = drivingId ? 'BRAKE' : builder.flying ? 'UP' : 'JUMP';
     $('descend').hidden = !builder.flying;
   }
   function toggleFlight() {
     if (!playing) return;
+    if (drivingId) { toast('Exit the rover before turning flight on.'); return; }
     builder.flying = !builder.flying;
     velocity = 0; grounded = false; jumpQueued = false;
     flightY = player.y;
@@ -519,6 +603,7 @@ async function start() {
     flightY = THREE.MathUtils.clamp(flightY + direction, 1, HEIGHT + 3);
   }
   function jumpOrRise() {
+    if (drivingId) return;
     if (builder.flying) changeHeight(1);
     else jumpQueued = true;
   }
@@ -633,36 +718,76 @@ async function start() {
   }
   function interact(build) {
     if (!playing) return;
+    if (drivingId) { toast('Exit the rover to build or mine.'); return; }
     heldTool.swing();
     const hit = findTarget();
     if (!hit) { toast('Aim at a nearby block first.'); return; }
     if (build) {
       const cell = hit.cell.map((v, i) => v + hit.normal[i]);
       if (!world.inBounds(...cell)) { toast('You reached the build-height or coordinate limit.'); return; }
+      const orientation = ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4;
+      if (BLOCKS[selected].spawnVehicle) {
+        const result = vehicles.spawn(cell[0] + 0.5, cell[1] + 0.01, cell[2] + 0.5, player.yaw, crypto.randomUUID(), player);
+        if (result.error) { toast(result.error); return; }
+        snapshotVehicles(); markDirty(); toast('Rover ready! Walk near it, then tap Drive rover or press E.');
+        return;
+      }
+      if (vehicles.blocksCell(...cell, orientBlock(selected, orientation)) || selected === DOOR && vehicles.blocksCell(cell[0], cell[1] + 1, cell[2], selected)) {
+        toast('Move the rover before building in that space.'); return;
+      }
+      if (BLOCKS[selected].machine && !factories.canAdd()) { toast('This world has reached the 256-machine factory limit.'); return; }
       if (selected === DOOR) {
-        const orientation = ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4;
         const result = history.run(() => world.placeDoor(...cell, orientation, player));
         if (result.error) { toast(result.error); return; }
         rebuildCells(result.cells);
         audio.play('build');
         return;
       }
-      const block = selected === STAIRS ? STAIRS + ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4 : selected;
-      if (world.get(...cell) || intersectsPlayer(...cell, player, block, world)) { toast('Step back to leave room for that block.'); return; }
-      if (selected === TORCH && !isFullBlock(world.get(cell[0], cell[1] - 1, cell[2]))) { toast('Place a torch on a full floor block.'); return; }
-      editBlock(...cell, block);
+      let facing = orientation;
+      if (BLOCKS[selected].ladder) {
+        if (hit.normal[1]) { toast('Aim at the side of a full wall to attach a ladder.'); return; }
+        facing = hit.normal[0] === -1 ? 1 : hit.normal[0] === 1 ? 3 : hit.normal[2] === 1 ? 2 : 0;
+      }
+      const result = history.run(() => world.placeObject(...cell, selected, facing, player));
+      if (result.error) { toast(result.error); return; }
+      rebuildCells(result.cells); audio.play('build');
     } else {
+      const machine = factories.inspect(...hit.cell);
       const result = history.run(() => world.mine(...hit.cell));
       if (result.error) { toast(result.error); return; }
       rebuildCells(result.cells);
       audio.play('mine');
+      if (machine) toast('Machine removed. Its cargo, storage and progress were cleared; block Undo does not restore production.');
     }
   }
   function useDoor() {
     if (!playing) return;
+    if (drivingId) { exitRover(); return; }
     const hit = findTarget();
-    if (!hit) { toast('Aim at a nearby door first.'); return; }
-    const result = history.run(() => world.toggleDoor(...hit.cell, player));
+    const definition = hit && BLOCKS[world.get(...hit.cell)];
+    if (definition?.machine) {
+      factoryCell = [...hit.cell];
+      openUtilityDialog('factory-dialog', () => { renderFactory(); $('factory-message').textContent = ''; });
+      return;
+    }
+    if (definition?.sign) {
+      signCell = [...hit.cell];
+      openUtilityDialog('sign-dialog', () => {
+        $('sign-text').value = world.getSignText(...signCell);
+        $('sign-message').textContent = '';
+      });
+      return;
+    }
+    const gate = hit && gateInfo(world.get(...hit.cell));
+    if (!definition?.door && !gate) {
+      const car = vehicles.nearby(player);
+      if (!car) { toast('Aim at a door, gate or sign, or walk near a rover.'); return; }
+      drivingId = car.id; builder.flying = false;
+      velocity = 0; grounded = false; releaseInput(); updateFlightUI(); snapshotVehicles(); markDirty();
+      toast(touch ? 'Joystick up/down drives; left/right steers. Hold BRAKE to stop. Tap Exit rover to leave.' : 'W/S drives, A/D steers, Space brakes. E exits.');
+      return;
+    }
+    const result = history.run(() => gate ? world.toggleGate(...hit.cell, player) : world.toggleDoor(...hit.cell, player));
     if (result.error) { toast(result.error); return; }
     heldTool.swing();
     rebuildCells(result.cells);
@@ -691,6 +816,8 @@ async function start() {
     saveInFlight = (async () => {
       try {
         world.playState.companions = creatures.snapshot();
+        snapshotVehicles();
+        world.playState.factories = factories.snapshot();
         const snapshot = world.serialize(player, builder);
         await library.save(id, snapshot);
         if (activeWorldId === id && revision === savingRevision) dirty = false;
@@ -713,6 +840,8 @@ async function start() {
   $('export').addEventListener('click', () => {
     try {
       world.playState.companions = creatures.snapshot();
+      snapshotVehicles();
+      world.playState.factories = factories.snapshot();
       const data = saveBlocked && recoverySave ? recoverySave : world.serialize(player, builder);
       if (!data) throw new Error('No saved world is available to export.');
       const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
@@ -759,7 +888,12 @@ async function start() {
     });
   }
   function adoptWorld(record, restored) {
+    vehicles.dispose();
+    factories.dispose();
     world = restored.world; player = restored.player; builder = restored.builder;
+    vehicles = createVehicles(scene, world, world.playState.vehicles);
+    drivingId = world.playState.drivingId ?? null;
+    factories = createFactories(scene, world, world.playState.factories);
     if (collides(world, player)) player = spawn(world);
     activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
     selected = builder.slots[builder.active]; flightY = player.y;
@@ -770,6 +904,7 @@ async function start() {
     $('world-name').textContent = activeWorldName;
     $('save-status').textContent = 'Saved on this device';
     torchLighting.refresh(world);
+    signLabels.refresh(world);
     sea.visible = !world.endless;
     rebuildWorld(); resetCreatures(false);
   }
@@ -837,22 +972,32 @@ async function start() {
     let right = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + joystick.x;
     const length = Math.hypot(forward, right);
     if (length > 1) { forward /= length; right /= length; }
+    vehicles.update(dt, drivingId, { forward, turn: right, brake: keys.has('Space') || actionPointers.has($('jump')) }, player);
+    if (drivingId) {
+      const car = vehicles.get(drivingId);
+      player.x = car.x; player.y = car.y + 0.35; player.z = car.z; player.yaw = car.yaw;
+      jumpQueued = false; markDirty();
+      return;
+    }
     const speed = builder.flying ? 6 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 4.3;
     const dx = (Math.cos(player.yaw) * right - Math.sin(player.yaw) * forward) * speed * dt;
     const dz = (-Math.sin(player.yaw) * right - Math.cos(player.yaw) * forward) * speed * dt;
     moveHorizontal(world, player, dx, dz, grounded && !builder.flying);
+    if (vehicles.playerCollides(player)) { player.x = startX; player.z = startZ; }
     if (builder.flying) {
       jumpQueued = false;
       flightY = moveFlight(world, player, flightY, Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown')), dt);
+      if (vehicles.playerCollides(player)) { player.y = startY; flightY = startY; }
       if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
       return;
     }
     if (jumpQueued && grounded) { velocity = 8.5; grounded = false; }
     jumpQueued = false;
-    velocity -= 23 * dt;
+    if (isOnLadder(world, player) && forward > 0.1) velocity = 3;
+    else velocity = Math.max(velocity - 23 * dt, isOnLadder(world, player) ? -2 : -Infinity);
     const dy = velocity * dt;
     player.y += dy;
-    if (collides(world, player)) {
+    if (collides(world, player) || vehicles.playerCollides(player)) {
       player.y -= dy;
       grounded = dy < 0;
       velocity = 0;
@@ -868,7 +1013,9 @@ async function start() {
     if (playing) {
       accumulator += dt;
       while (accumulator >= 1 / 120) { physics(1 / 120); accumulator -= 1 / 120; }
+      if (world.endless && world.chunks.size > 128) world.trimChunks(player.x, player.z, 4);
       creatureTime += dt;
+      factories.update(dt);
       world.playState.time = (world.playState.time + dt) % DAY_LENGTH;
       markDirty();
       if (world.endless && Math.hypot(player.x - creatureAnchor.x, player.z - creatureAnchor.z) > 40) resetCreatures();
@@ -878,9 +1025,19 @@ async function start() {
       if (creatures.getNearby(player) && Math.floor(creatureTime / 12) !== Math.floor((creatureTime - dt) / 12)) audio.play('call');
       heldTool.update(dt, moving);
       camera.position.set(player.x, player.y + 1.58, player.z);
+      if (drivingId) {
+        const car = vehicles.get(drivingId), focus = new THREE.Vector3(car.x, car.y + 1.1, car.z);
+        const desired = new THREE.Vector3(car.x + Math.sin(car.yaw) * 5, car.y + 3.2, car.z + Math.cos(car.yaw) * 5);
+        const direction = desired.clone().sub(focus), distance = direction.length();
+        direction.normalize();
+        const wall = raycast(world, focus.toArray(), direction.toArray(), distance);
+        const safeDistance = wall ? Math.max(0.25, wall.distance - 0.2) : distance;
+        camera.position.copy(focus).addScaledVector(direction, safeDistance);
+        camera.lookAt(focus);
+      } else camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       torchLighting.update(camera.position);
-      camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
-      target = findTarget();
+      signLabels.update(camera.position);
+      target = drivingId ? null : findTarget();
       selection.visible = Boolean(target);
       if (target) {
         const bounds = blockBounds(world.get(...target.cell));
@@ -896,8 +1053,12 @@ async function start() {
         }
         $('target-label').textContent = target ? BLOCKS[world.get(...target.cell)].name : '';
         const door = target && doorInfo(world.get(...target.cell));
-        $('use-door').hidden = !door;
-        if (door) $('use-door').textContent = door.open ? 'Close door' : 'Open door';
+        const gate = target && gateInfo(world.get(...target.cell));
+        const sign = target && BLOCKS[world.get(...target.cell)].sign;
+        const machine = target && BLOCKS[world.get(...target.cell)].machine;
+        const car = !drivingId && vehicles.nearby(player);
+        $('use-door').hidden = !drivingId && !door && !gate && !sign && !machine && !car;
+        $('use-door').textContent = drivingId ? 'Exit rover' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : 'Drive rover';
         const nearby = creatures.getNearby(player);
         $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}` : '';
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
@@ -923,7 +1084,7 @@ async function start() {
     clouds.position.x = Math.sin(now * 0.00002) * 4;
     previousPosition.set(player.x, player.z);
     renderer.render(scene, camera);
-    if (playing) {
+    if (playing && !drivingId) {
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(heldTool.scene, heldTool.camera);

@@ -1,7 +1,8 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 42 materials, shapes and working doors, meet friendly wildlife,
+endless terrain, build with 500 materials, objects and resources, drive city rovers,
+create small resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
 building offline through peaceful days and starry nights.
 No accounts, analytics, external assets, or paid services. Not affiliated with
@@ -32,8 +33,12 @@ Opening the menu or inventory pauses movement and wildlife.
 
 - Explore streamed forest, meadow, desert and snowy mountain regions, with hills,
   beaches, trees and connected caves.
-- Build and mine freely with 42 inventory choices, eight quick slots, searchable
-  categories, transparent windows, oriented doors, stairs, slabs, fences and torches.
+- Build and mine freely with 500 inventory choices, eight quick slots, searchable
+  categories, transparent windows, furniture, signs, ladders, gates and lighting.
+- Design streets with roads, markings, sidewalks and industrial building pieces;
+  drive up to four saved rovers per world.
+- Connect generators, extractors, conveyors, processors and storage bins into
+  working, peaceful creative factories with three production recipes.
 - Walk, run on keyboard, jump or fly with collision; use a visible first-person tool.
 - Undo and redo the latest 100 editing actions within the current session.
 - Meet eight original friendly species and keep up to three named companions per
@@ -107,7 +112,12 @@ Keyboard shortcuts remain available with either layout.
 | All materials | Blocks button | B / Blocks button |
 | Toggle flight | Fly button | F / Fly button |
 | Rise / descend in flight | Tap ↑ / ↓ | Hold ↑ / ↓ smoothly; tap Space / Shift for one block |
-| Open / close aimed door | Open / Close door button | E |
+| Use aimed door, gate, sign or machine | Context button below crosshair | E |
+| Enter / exit nearby rover | Drive rover / Exit rover | E |
+| Drive / reverse / steer | Left thumbstick | W/S or up/down; A/D or left/right |
+| Brake while driving | Hold BRAKE | Hold Space |
+| Manage parked rovers | Rovers button | Rovers button |
+| View production collection | Factories button | Factories button |
 | Creature companions | Friends button | P / Friends button |
 | Discovery journal | Journal button | J / Journal button |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
@@ -143,7 +153,7 @@ name, then tap a material to put it in your selected quick slot. There are alway
 eight quick slots; selecting a material already in a slot selects that slot.
 Quick slots, selected slot and flight mode save with the world.
 
-The complete 42-choice palette:
+The original palette remains available alongside the expanded catalog:
 
 | Category | Materials |
 | --- | --- |
@@ -158,6 +168,44 @@ The complete 42-choice palette:
 | Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
 | Lighting | Torch |
 
+The expanded inventory has **exactly 500 selectable choices** across 24 categories.
+Hidden facing/open-state variants do not inflate that count. Search any of these
+names or category labels; color and material families below expand to each named
+variant:
+
+| Category | Choices | Full catalog / families |
+| --- | ---: | --- |
+| Nature | 5 | Grass, Leaves, Snow, Flower Meadow, Hedge |
+| Terrain | 16 | Earth, Sand, Red Sand, Gravel, Peat, Silt, Red Clay, White Clay, Volcanic Ash, Coarse Sand, River Pebbles, Dry Soil, Compost, Garden Soil, Moss Carpet, Alpine Turf |
+| Stone | 40 | Original eight listed above; Granite, Diorite, Gabbro, Travertine, Onyx, Quartzite, Soapstone, Pumice, Tuff, Chalk, Schist, Gneiss, Porphyry, Blue Limestone, Red Granite and Serpentine, each raw and Polished |
+| Wood | 41 | Original five; Cedar, Willow, Walnut, Maple, Pine, Cherry, Ash, Teak, Elm, Cypress, Rosewood and Bamboo, each as Log, Boards and Post |
+| Masonry | 42 | Original six; Pavers in each of the 16 new stones; Ochre, Russet, Cream, Charcoal, Sage, Clay, Umber, Mist, Rose and Indigo, each as Masonry and Coping Slab |
+| Windows | 36 | Ice, Glass, Amber Glass, Blue Glass; Window Glass and Window Pane in each of the 16 colors below |
+| Metal & Gems | 4 | Copper, Iron, Gold, Amethyst |
+| Doors | 1 | Timber Door |
+| Shapes | 4 | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
+| Lighting | 2 | Torch, Copper Lantern |
+| Furniture | 70 | Oak Table, Oak Chair, Camp Bed, Library Bookcase; Table, Chair and Bookcase in each of the 12 woods; Floor Cushion in each of the 16 colors; Writing Desk, Linen Sofa, Kitchen Cabinet, Ceramic Sink, Artist Easel, Standing Clock, Coat Rack, Shop Counter, Cooking Range, Courtyard Fountain, Display Pedestal, Shipping Crate, Loading Pallet, Workshop Bench |
+| Signs | 1 | Standing Sign |
+| Access | 2 | Wall Ladder, Garden Gate |
+| Vehicles | 1 | Rover Kit |
+| Factory | 5 | Generator, Extractor, Conveyor, Processor, Storage Bin |
+| Resources | 17 | Iron Ore, Rough Crystal, Copper Ore, Gold Ore, Coal Seam, Sulfur Ore, Tin Ore, Zinc Ore, Ruby Matrix, Sapphire Matrix, Jade, Citrine, Rose Quartz, Obsidian, Salt Crystal, Lapis, Malachite |
+| Wood Shapes | 36 | Slab, Stairs and Fence in each of the 12 woods |
+| Stone Shapes | 32 | Slab and Column in each of the 16 new stones |
+| Roofs | 20 | Roof Shingles and Roof Step in each of the 10 masonry colors |
+| Textiles | 16 | Fabric in each of the 16 colors |
+| Concrete | 16 | Concrete in each of the 16 colors |
+| Garden | 28 | Potted Fern, Aloe, Lavender Plant, Sunflower Plant, Rose Bush, Bluebell, Poppy, Daisy, Reed, Sage Plant, Dwarf Palm, Juniper, Iris, Marigold, Orchid and Heather; Cedar Foliage, Willow Foliage, Cherry Blossom, Autumn Canopy, Pine Needles, Maple Canopy, Cypress Foliage, Bamboo Leaves, Flowering Hedge, Berry Hedge, Dry Thatch, Straw Bale |
+| Streets | 30 | Asphalt, Fresh Asphalt, Pale Sidewalk, Brick Sidewalk, Cobble Street, Cycle Lane, Bus Lane, White Center Line, Yellow Center Line, Double Yellow Line, Zebra Crossing, Stop Line, Parking Bay, Accessible Bay, Road Arrow, Road Chevron, Drain Cover, Utility Cover, Granite Curb, Concrete Curb, Red Curb, Bicycle Divider, Streetlight, Bollard, Park Bench, Bus Stop Sign, Trail Sign, Metal Gate, Steel Ladder, Road Barrier |
+| Industrial | 35 | Plate, Pipe, Beam, Vent and Tank in Steel, Brass, Bronze, Aluminum, Weathered Copper, Blackened Iron and Titanium |
+
+The 16 palette colors are **Ivory, Coal, Scarlet, Orange, Sunflower, Lime, Forest,
+Mint, Teal, Cyan, Navy, Lavender, Violet, Pink, Cocoa and Silver**. Furniture,
+plants, sinks, clocks, fountains and industrial tanks are decorative unless an
+interaction is specifically described below; they do not imply water flow,
+plant growth, working appliances or additional factory recipes.
+
 Glass and ice are transparent but remain solid building blocks.
 
 **Shapes:** stairs face your looking direction and have real half-block treads.
@@ -167,8 +215,8 @@ half of a cell (upper slabs and combining slabs are not supported yet). Fences
 connect to adjacent fences and full blocks and have one-block-high posts and rails.
 Their visible parts are used for collision and aiming.
 
-**Torches:** place on a full floor block; mine the torch or its supporting floor
-to remove it. Torches have glowing tips and real warm local illumination, with
+**Torches and lanterns:** place on a full floor block; mine the light or its supporting floor
+to remove it. These have glowing parts and real warm local illumination, with
 the four closest lights active to limit iPad GPU cost. Lights are shadowless.
 Caves reduce ambient daylight so torchlight makes a visible difference. New
 endless terrain does not yet include water simulation or oceans; the original
@@ -186,6 +234,94 @@ empty cells above it. Orientation follows your facing direction. Aim at the door
 and tap Open/Close (or E). The visible thin panel is used for aiming and collision;
 when open, you can walk through the doorway. A door will not swing through the
 player. Mining either half, or its supporting floor, removes the whole door.
+
+**Furniture:** search for tables, chairs, beds and bookcases to furnish a house.
+These are real shaped building pieces, not full cubes disguised by names. Turn
+before placing oriented objects. Leave room around their actual legs, seats and
+panels. Beds are decorative: sleeping and skipping the night are not implemented.
+
+**Signs:** place a sign on a full floor, aim at it and choose **Edit sign** or press
+**E**. Enter up to 96 characters and choose **Save sign**. Text appears in the world
+and saves in backups. Sign text edits use Undo/Redo; mining a sign or its support
+removes the text, and Undo restores it. Only nearby signs show text, with at most
+24 text labels rendered simultaneously to keep tablet graphics bounded.
+
+**Ladders:** aim at the side of a full wall to attach one. Stack supported ladders
+up the wall, then push forward against them to climb. Release forward to slide
+down gently, or move away to drop safely. Ladders do not replace free flight.
+Removing a supporting wall removes its attached ladder.
+
+**Gates:** place on a full floor, turning first to choose orientation. Aim at a
+gate and use its Open/Close button or **E**. Gates connect fence openings and use
+their actual open/closed geometry for collision. A gate cannot close through you.
+
+### Streets and drivable rovers
+
+1. Make a flat road at least three blocks wide. For a flush road, mine the surface
+   layer and replace it with road materials; laying full road blocks *above* the
+   ground makes a one-block ledge. Add lane markings, sidewalks and street details.
+2. Select **Rover Kit** from Blocks. Aim at a clear road surface a few blocks away
+   and Build once. Leave about three blocks of width and three blocks of headroom.
+3. Walk within four blocks and tap **Drive rover**, or press **E**. Flight switches
+   off while seated. The camera follows from behind.
+4. On iPad, push the joystick up/down to drive/reverse and left/right to steer.
+   On desktop, use W/S and A/D, or the arrow keys. You need some speed to turn.
+5. Hold **BRAKE** or Space to stop. Tap **Exit rover** or press E to get out.
+   If the exit is obstructed, move to a clearer area first.
+6. Open **Rovers** to find parked cars by coordinates. Walk within five blocks of
+   an empty rover to remove it. There are four rover slots per world.
+
+Rovers respect terrain, walls and each other; shallow steps are possible but
+full-block walls are not ramps. Do not expect race-car physics or NPC traffic.
+Build and mine after exiting, and leave three-block-high garage openings.
+Positions, paint colors and your seated rover save per world; speed resets on
+reload. Distant parked vehicles stop simulating until you return. Vehicle
+spawning, removal and driving are separate from block Undo. There is no vehicle
+damage, fuel requirement, passenger system or multiplayer.
+
+### A first working factory
+
+Production is a creative building toy: you still have unlimited building blocks.
+Machines do not mine holes, consume terrain, require fuel, attack creatures or
+damage your builds. Resources are visible cargo and a saved collection tally,
+not a survival economy.
+
+1. Build a full flat floor. Place a **Generator** nearby. It powers machines within
+   eight blocks in any direction, without cables; larger factories need more generators.
+2. Face one direction and place this line, all at the **same height**:
+   **Extractor → Conveyor → Processor → Conveyor → Storage Bin**.
+   Every output must face the immediately adjacent next machine; simply putting
+   decorative pipes between them does not connect production.
+3. For an easy aligned example, face decreasing Z (north), then place the
+   extractor at Z 36, belt at 35, processor at 34, belt at 33 and bin at 32,
+   with the same X and floor height. The HUD shows your X / height / Z.
+4. Aim at the extractor, tap **Inspect machine** or E, and choose a raw resource.
+   Return to play: an extractor creates one resource about every three seconds.
+5. Cargo travels along belts; the processor takes about four seconds per item.
+   These recipes work:
+
+   | Extractor output | Processor output |
+   | --- | --- |
+   | Iron Ore | Iron |
+   | Stone | Brick |
+   | Rough Crystal | Amethyst |
+
+6. Inspect any machine to read its power, facing, cargo and blocked-output status.
+   Inspect the bin and choose **Collect stored resources** to add its contents to
+   your per-world tally. **Factories** shows that tally even when away from a machine.
+
+Each belt or processor carries one item; each bin holds 64. Full or disconnected
+outputs stop the upstream line without discarding cargo. Multiple inputs to one
+destination share its limited capacity. Keep processing chains short and powered.
+There are at most 256 functional factory machines per world.
+
+Clock, cargo, recipe choice, production progress, bin contents and collected
+resources save with the world and JSON backups. Opening menus or dialogs pauses
+production; there is **no offline/background production or time catch-up**.
+Mining a machine clears its contents and progress. Block Undo restores the
+machine structure, **not** its discarded production state; collect bins first.
+Pipes, tanks, vents and other industrial pieces are decorative unless explicitly
+one of the five functional machine types.
 
 Old saved islands remain compatible: the original eight block IDs and terrain
 generation are unchanged. Expanded saves require this version or newer.
@@ -324,7 +460,7 @@ music, voice chat or microphone use. All sounds work offline and pause with play
 - Use lower-half slabs for a shallow step and stairs to climb a hillside without
   jumping. Turn your view before placing a stair to choose its orientation.
 - Make a bridge deck from planks, then place fences along the sides. Adjacent
-  fences connect automatically; there are no gates yet, so leave a gap at the ends.
+  fences connect automatically; put a working gate in the entrance.
 - Flower Meadow, Hedge and Leaves make gardens. These are decorative blocks,
   not growing plants or crops.
 - Glass can make greenhouses and towers. Glass and Ice are solid: neither melts
@@ -346,7 +482,8 @@ music, voice chat or microphone use. All sounds work offline and pause with play
 
 Flight makes castles, treehouses, floating sculptures, glass domes and long
 bridges possible. Structures do not collapse: unsupported blocks stay in place.
-Materials are visual choices, not crafting ingredients, ores to smelt or machines.
+Most materials are visual building choices; the five factory types described
+above are functional, with three simple recipes rather than a full crafting tree.
 Build one floor or section at a time; the latest 100 edits can be undone during
 the current session. There is no area-fill or structure-copy tool yet.
 

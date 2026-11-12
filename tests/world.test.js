@@ -27,7 +27,7 @@ test('imports reject invalid blocks, foundations, positions and unsupported form
   const data = JSON.parse(world.serialize(spawn(world)));
   for (const patch of [
     { version: 2 }, { seed: -1 }, { edits: [[-1, 3]] }, { edits: [[0, 0]] },
-    { edits: [[indexOf(1, 2, 1), 100]] }, { player: { ...data.player, x: -1 } },
+    { edits: [[indexOf(1, 2, 1), 65536]] }, { player: { ...data.player, x: -1 } },
     { player: { ...data.player, pitch: 20 } }, { player: null },
   ]) assert.throws(() => World.restore(JSON.stringify({ ...data, ...patch })));
 });

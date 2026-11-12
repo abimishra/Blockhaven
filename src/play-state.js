@@ -1,7 +1,9 @@
 import { validateCompanions } from './companion-state.js';
+import { restoreVehicles } from './vehicle-state.js';
+import { restoreFactories } from './factory-state.js';
 
 export function restorePlayState(data, world) {
-  if (data === undefined) return { time: 0, companions: [], discoveries: [] };
+  if (data === undefined) data = { time: 0, companions: [], discoveries: [] };
   if (!data || typeof data !== 'object' || !Number.isFinite(data.time) || data.time < 0 || data.time >= 1200) throw new Error('The world contains an invalid day clock.');
   const companions = validateCompanions(data.companions);
   if (world && companions.some(record => !world.inBounds(Math.floor(record.x), 1, Math.floor(record.z)))) throw new Error('The world contains a companion outside its boundaries.');
@@ -9,5 +11,9 @@ export function restorePlayState(data, world) {
   if (!Array.isArray(discoveries) || discoveries.length > 10_000 ||
       new Set(discoveries).size !== discoveries.length ||
       discoveries.some(id => typeof id !== 'string' || !/^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/.test(id) || id.split(',').some(value => Number(value) < -6250 || Number(value) > 6249))) throw new Error('The world contains an invalid discovery journal.');
-  return { time: data.time, companions, discoveries: [...discoveries] };
+  const vehicles = restoreVehicles(data.vehicles, world);
+  const drivingId = data.drivingId ?? null;
+  if (drivingId !== null && (typeof drivingId !== 'string' || !vehicles.some(car => car.id === drivingId))) throw new Error('The saved driver does not belong to a rover.');
+  const factories = restoreFactories(data.factories, world);
+  return { time: data.time, companions, discoveries: [...discoveries], vehicles, drivingId, factories };
 }

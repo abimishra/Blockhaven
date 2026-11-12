@@ -1,7 +1,7 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-64 × 64 island, build with 37 materials and working doors, meet friendly wildlife,
+endless terrain, build with 42 materials, shapes and working doors, meet friendly wildlife,
 fly above your creations, and keep building offline.
 No accounts, analytics, external assets, or paid services. Not affiliated with
 Minecraft or Mojang; this is a standalone creative sandbox, not feature parity
@@ -69,6 +69,7 @@ Keyboard shortcuts remain available with either layout.
 | Toggle flight | Fly button | F / Fly button |
 | Rise / descend in flight | Tap ↑ / ↓ | Tap Space / Shift |
 | Open / close aimed door | Open / Close door button | E |
+| Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
 | Run | — | Shift |
 
@@ -85,8 +86,14 @@ drawn separately from the world so nearby blocks do not hide it.
 
 Aim the center crosshair at a block within six blocks. Building uses its aimed
 face. Blocks cannot be placed inside the player, and the bottom foundation
-cannot be mined. The island has finite edges. Inventory is unlimited.
+cannot be mined. Inventory is unlimited.
 Use Graphics → Battery saver on older iPads.
+
+**Undo/redo:** use the top buttons to reverse or restore the last 100 building
+actions, including mining, stairs, torches and whole door operations. A new edit
+clears redo. Restoring blocks cannot trap you: step away and try again if blocked.
+History belongs to the current play session and clears on reload or world switch;
+your resulting builds still save normally.
 
 ### Builder pack
 
@@ -95,15 +102,30 @@ name, then tap a material to put it in your selected quick slot. There are alway
 eight quick slots; selecting a material already in a slot selects that slot.
 Quick slots, selected slot and flight mode save with the world.
 
-The 37 choices include the original materials plus three kinds of planks,
+The 42 choices include the original materials plus three kinds of planks,
 cobblestone, mossy stone, slate, limestone, sandstone, red sand, gravel, snow, ice,
 clear/amber/blue glass, red/white brick, roof tiles, terracotta, copper, iron, gold,
 amethyst, basalt, flower meadow, hedge, dark timber, polished marble and a timber
-door. Glass and ice are transparent but remain solid building blocks.
+door, oak stairs, oak/stone slabs, connecting oak fences and torches.
+Glass and ice are transparent but remain solid building blocks.
+
+**Shapes:** stairs face your looking direction and have real half-block treads.
+Walk onto stairs and lower-half slabs with the thumbstick or WASD without jumping;
+full-block walls and low ceilings still block movement. Slabs occupy the lower
+half of a cell (upper slabs and combining slabs are not supported yet). Fences
+connect to adjacent fences and full blocks and have one-block-high posts and rails.
+Their visible parts are used for collision and aiming.
+
+**Torches:** place on a full floor block; mine the torch or its supporting floor
+to remove it. Torches have glowing tips and real warm local illumination, with
+the four closest lights active to limit iPad GPU cost. Lights are shadowless.
+Caves reduce ambient daylight so torchlight makes a visible difference. New
+endless terrain does not yet include water simulation or oceans; the original
+island keeps its decorative ocean.
 
 **Flight:** turn Fly on, steer with the thumbstick or WASD, and tap the up/down
 controls to move one block vertically per tap. Flight respects walls and the
-island boundary; it is not noclip. The ceiling is three blocks above the 40-block
+legacy island boundary; it is not noclip. The ceiling is three blocks above the 40-block
 build height. Turning flight off restores gravity, without fall damage.
 
 **Doors:** select Timber Door, stand back and build on top of a floor with two
@@ -125,6 +147,22 @@ label. A failed save blocks switching rather than discarding unsaved changes.
 The original single-island save migrates once and remains untouched as a recovery
 copy. Export individual JSON backups: browser storage can be cleared or evicted,
 and worlds are not synced to GitHub or another device.
+
+### Endless exploration
+
+New worlds stream nearby 16-block chunks as you explore in any horizontal
+direction, including negative coordinates. Forest, meadow, desert and snowy
+mountain regions include beaches and connected caves with surface entrances.
+Nearby wildlife follows the explored area. Existing 64 x 64 islands keep their
+original terrain, boundaries and builds; create a new world for endless terrain.
+
+Only a 7 x 7 neighborhood is rendered, with nearer chunks loaded first and distant
+meshes disposed. The procedural chunk cache is capped at 128; visited natural
+terrain regenerates from the seed instead of accumulating in memory. Building
+edits remain saved separately. Practical horizontal limits are -1,000,000 through
+999,999 blocks, not mathematical infinity; build height remains 40 blocks.
+Very large edited worlds still consume device storage and take longer to save.
+Endless JSON exports use a new version and cannot load in older game versions.
 
 ## Friendly wildlife
 
@@ -187,6 +225,9 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 
 - `src/world.js`: deterministic terrain, validated save format, collision and ray traversal.
 - `src/blocks.js`: persistent material IDs, categories and door panel bounds.
+- `src/terrain.js`: seeded endless biome/cave generation and chunk limits.
+- `src/world-library.js`: transactional IndexedDB world snapshots and migration.
+- `src/lighting.js`: capped nearby torch lights.
 - `src/textures.js`: original procedural block textures, including transparent windows.
 - `src/inventory.js`: searchable, categorized touch inventory.
 - `src/main.js`: Three.js chunk meshes, fixed-step physics, controls, saving and offline status.

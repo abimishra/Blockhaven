@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { HEIGHT, SIZE, indexOf, random } from './world.js';
+import { HEIGHT, SIZE, random } from './world.js';
+import { BLOCKS, blockBounds, blockShapes } from './blocks.js';
 
 const SPECIES = [
   { name: 'Wispuff', trait: 'Curious cloud — drifts closer to say hello', behavior: 'curious', color: '#daeaf3', accent: '#a8bedf', flight: 2.6, speed: 0.9 },
@@ -22,7 +23,7 @@ function ground(world, x, z) {
   z = Math.floor(z);
   for (let y = HEIGHT - 1; y >= 0; y--) {
     const block = world.get(x, y, z);
-    if (block && (!(block === 5 || block === 6) || world.edits?.has(indexOf(x, y, z)))) return y + 1;
+    if (block && BLOCKS[block].solid !== false && (!(block === 5 || block === 6) || world.isEdited(x, y, z))) return y + blockBounds(block).max[1];
   }
   return null;
 }
@@ -39,12 +40,19 @@ function support(world, x, z) {
 }
 
 function clear(world, x, y, z) {
-  if (x < RADIUS || z < RADIUS || x > SIZE - RADIUS || z > SIZE - RADIUS ||
+  const outside = world.endless ?
+    !world.inBounds(Math.floor(x - RADIUS), 1, Math.floor(z - RADIUS)) ||
+      !world.inBounds(Math.floor(x + RADIUS), 1, Math.floor(z + RADIUS)) :
+    x < RADIUS || z < RADIUS || x > SIZE - RADIUS || z > SIZE - RADIUS;
+  if (outside ||
       y < 1 || y + BODY_HEIGHT >= HEIGHT) return false;
   for (let ix = Math.floor(x - RADIUS); ix <= Math.floor(x + RADIUS); ix++)
     for (let iz = Math.floor(z - RADIUS); iz <= Math.floor(z + RADIUS); iz++)
       for (let iy = Math.floor(y + 0.02); iy <= Math.floor(y + BODY_HEIGHT); iy++)
-        if (world.get(ix, iy, iz)) return false;
+        if (BLOCKS[world.get(ix, iy, iz)]?.solid !== false && blockShapes(world.get(ix, iy, iz), world, ix, iy, iz).some(bounds =>
+          ix + bounds.min[0] < x + RADIUS && ix + bounds.max[0] > x - RADIUS &&
+          iz + bounds.min[2] < z + RADIUS && iz + bounds.max[2] > z - RADIUS &&
+          iy + bounds.min[1] < y + BODY_HEIGHT && iy + bounds.max[1] > y + 0.02)) return false;
   return true;
 }
 
@@ -137,7 +145,7 @@ function model(species) {
   return [mergedBoxes(boxes), mergedBoxes(moving)];
 }
 
-export function createCreatures(world) {
+export function createCreatures(world, center = { x: 32.5, z: 32.5 }) {
   const group = new THREE.Group();
   group.name = 'Friendly creatures';
   const rng = random((world.seed ^ 0x63d72af1) >>> 0);
@@ -156,8 +164,10 @@ export function createCreatures(world) {
         const nearSpawn = welcome && attempt < 300;
         const angle = rng() * Math.PI * 2;
         const radius = 4.25 + rng() * 0.5;
-        const x = nearSpawn ? SIZE / 2 + 0.5 + Math.cos(angle) * radius : 2 + rng() * (SIZE - 4);
-        const z = nearSpawn ? SIZE / 2 + 0.5 + Math.sin(angle) * radius : 2 + rng() * (SIZE - 4);
+        const x = nearSpawn ? center.x + Math.cos(angle) * radius :
+          world.endless ? center.x + (rng() - 0.5) * 60 : 2 + rng() * (SIZE - 4);
+        const z = nearSpawn ? center.z + Math.sin(angle) * radius :
+          world.endless ? center.z + (rng() - 0.5) * 60 : 2 + rng() * (SIZE - 4);
         const floor = support(world, x, z);
         if (floor === null) continue;
         const y = floor + (species.flight || 0);
@@ -240,8 +250,8 @@ export function createCreatures(world) {
         root.visible = false;
         for (let attempt = 0; attempt < 32; attempt++) {
           const angle = attempt * 2.4, radius = 1 + attempt * 0.18;
-          const x = clamp(p.x + Math.cos(angle) * radius, RADIUS, SIZE - RADIUS);
-          const z = clamp(p.z + Math.sin(angle) * radius, RADIUS, SIZE - RADIUS);
+          const x = world.endless ? p.x + Math.cos(angle) * radius : clamp(p.x + Math.cos(angle) * radius, RADIUS, SIZE - RADIUS);
+          const z = world.endless ? p.z + Math.sin(angle) * radius : clamp(p.z + Math.sin(angle) * radius, RADIUS, SIZE - RADIUS);
           const nextFloor = support(world, x, z);
           if (nextFloor !== null && clear(world, x, nextFloor + (species.flight || 0), z)) {
             p.set(x, nextFloor + (species.flight || 0), z);

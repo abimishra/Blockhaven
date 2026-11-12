@@ -17,12 +17,12 @@
     <div id="hud" hidden>
       <header class="topbar">
         <div class="brand"><span class="brand-cube">&#9638;</span> BLOCKHAVEN <span class="creative-tag">CREATIVE</span></div>
-        <div class="top-actions"><span id="save-status">Saved on this device</span><button id="pause" aria-label="Pause and open menu">II</button></div>
+        <div class="top-actions"><span id="save-status">Saved on this device</span><button id="undo" aria-label="Undo last build" disabled>Undo</button><button id="redo" aria-label="Redo last build" disabled>Redo</button><button id="pause" aria-label="Pause and open menu">II</button></div>
       </header>
       <div id="crosshair" aria-hidden="true"><i></i><b></b></div>
       <div id="target-label"></div>
       <button id="use-door" hidden>Open door</button>
-      <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small></div>
+      <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small></div>
       <div id="creature-label" role="status"></div>
       <div id="look-zone" aria-label="Drag to look around"></div>
       <div id="joystick" aria-label="Drag to move"><div id="stick"></div></div>
@@ -41,7 +41,7 @@
       <div class="menu-card">
         <div class="eyebrow"><span class="live-dot"></span> A LITTLE SPACE TO MAKE YOUR OWN</div>
         <h1>Block<span>haven</span><sup>✦</sup></h1>
-        <p class="intro">No quests. No rush. Just you,<br />a wild little island, and endless possibilities.</p>
+        <p class="intro">No quests. No rush. Just you,<br />an endless world, and endless possibilities.</p>
         <div class="feature-row"><span>EXPLORE</span><i>·</i><span>BUILD</span><i>·</i><span>MEET THE WILDLIFE</span></div>
         <button id="play" class="primary">Enter your world <span>↗</span></button>
         <p id="controls-note" class="controls-note">Made for touch. No keyboard needed. Tap once to mine or build.</p>

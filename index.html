@@ -24,6 +24,7 @@
       <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small></div>
       <div id="creature-label" role="status"></div>
+      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button></div>
       <div id="look-zone" aria-label="Drag to look around"></div>
       <div id="joystick" aria-label="Drag to move"><div id="stick"></div></div>
       <div class="touch-actions">
@@ -67,6 +68,19 @@
         <p>Your other worlds will be kept.</p>
         <div><button value="cancel" formnovalidate>Cancel</button><button value="save">Save name</button></div>
       </form>
+    </dialog>
+    <dialog id="friends-dialog" class="play-dialog" aria-labelledby="friends-title">
+      <h2 id="friends-title">Creature companions</h2>
+      <p id="friends-count"></p>
+      <p id="nearby-friend"></p>
+      <form id="befriend-form">
+        <label for="friend-name">Name your new friend</label>
+        <input id="friend-name" maxlength="32" required pattern=".*\S.*" autocomplete="off" />
+        <button id="befriend" type="submit">Offer treat and befriend</button>
+      </form>
+      <ul id="friend-list"></ul>
+      <p id="friends-message" role="status"></p>
+      <button id="friends-close">Back to world</button>
     </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>

@@ -90,6 +90,7 @@ test('all eight species follow peacefully instead of fleeing or orbiting, stop n
       assert.ok(distance > 1.8 && distance < 2.3, `${species} stops nearby: ${distance}`);
       assert.ok(root.position.x > 34, `${species} approaches`);
       assert.equal(manager.setMode(record.id, 'stay').companion.mode, 'stay');
+      manager.update(0, 10, player);
       const position = root.position.toArray();
       advance(manager, { x: -200, y: 6, z: -200 });
       assert.deepEqual(root.position.toArray(), position, `${species} holds its stay position`);
@@ -226,4 +227,34 @@ test('followers respect walls and loaded stays recover from edits without enteri
     advance(manager, { x: -40, y: 6, z: 30 }, 10);
     assert.deepEqual(root.position.toArray(), before);
   } finally { manager.dispose(); }
+});
+
+test('staying companions settle vertically after mining support and recreation rejects floating saved heights', () => {
+  for (const [species, flight] of [['Bramblebit', 0], ['Wispuff', 2.6]]) {
+    const world = flatWorld();
+    const manager = createCreatures(world, undefined, { companions: [saved({ species, y: 6 + flight })] });
+    const staleRecords = manager.snapshot();
+    let updated;
+    try {
+      const root = manager.group.children.find(root => root.userData.isCompanion);
+      const beforeVisualY = root.position.y + root.children[0].position.y;
+      for (let x = 29; x <= 31; x++) for (let z = 29; z <= 31; z++) world.walls.set(`${x},5,${z}`, 0);
+      manager.update(1 / 60, 1 / 60, { x: -40, y: 6, z: -40 });
+      assert.deepEqual(root.position.toArray(), [30, 5 + flight, 30]);
+      const visualY = root.position.y + root.children[0].position.y;
+      assert.ok(visualY < beforeVisualY && beforeVisualY - visualY < 0.25, 'keeps smooth visible descent');
+      advance(manager, null, 20);
+      assert.deepEqual(root.position.toArray(), [30, 5 + flight, 30], 'stay never adds flight bob');
+      updated = manager.snapshot();
+      assert.equal(updated[0].y, 5 + flight);
+    } finally { manager.dispose(); }
+    for (const records of [staleRecords, updated, [saved({ species, y: 25 })]]) {
+      const restored = createCreatures(world, undefined, { companions: records });
+      try {
+        const root = restored.group.children.find(root => root.userData.isCompanion);
+        assert.deepEqual(root.position.toArray(), [30, 5 + flight, 30]);
+        assert.equal(restored.snapshot()[0].y, 5 + flight);
+      } finally { restored.dispose(); }
+    }
+  }
 });

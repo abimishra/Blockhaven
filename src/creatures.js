@@ -164,8 +164,12 @@ export function createCreatures(world, center = { x: 32.5, z: 32.5 }, options = 
 
   const local = position => Math.abs(position.x - center.x) <= 40 && Math.abs(position.z - center.z) <= 40;
   function safeSite(species, position, preserve = false) {
-    if (preserve && clear(world, position.x, position.y, position.z) &&
-        support(world, position.x, position.z) !== null) return { x: position.x, y: position.y, z: position.z };
+    if (preserve) {
+      const floor = support(world, position.x, position.z);
+      const supportedY = floor === null ? null : floor + (species.flight || 0);
+      if (supportedY !== null && Math.abs(position.y - supportedY) <= (species.flight ? 0.15 : 0.02) &&
+          clear(world, position.x, position.y, position.z)) return { x: position.x, y: position.y, z: position.z };
+    }
     for (let attempt = 0; attempt < 49; attempt++) {
       const angle = attempt * 2.4, radius = attempt === 0 ? 0 : 2 + attempt * 0.13;
       const x = position.x + Math.cos(angle) * radius, z = position.z + Math.sin(angle) * radius;
@@ -302,7 +306,7 @@ export function createCreatures(world, center = { x: 32.5, z: 32.5 }, options = 
       const restingY = floor === null ? p.y : floor + (species.flight || 0);
       const bob = species.flight ? Math.sin(time * 2) * 0.14 : 0;
       const staying = creature.record?.mode === 'stay';
-      const currentY = staying ? p.y : restingY + bob;
+      const currentY = staying ? restingY : restingY + bob;
       // Re-sample edited terrain every frame, and recover if a new block encloses us.
       if (floor === null || !clear(world, p.x, currentY, p.z)) {
         root.visible = false;

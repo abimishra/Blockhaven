@@ -252,6 +252,17 @@ export function moveHorizontal(world, player, dx, dz, grounded) {
   }
 }
 
+export function moveFlight(world, player, targetY, direction, dt) {
+  targetY = Math.max(1, Math.min(HEIGHT + 3, direction ? player.y + direction * 4 * dt : targetY));
+  const dy = Math.max(-4 * dt, Math.min(4 * dt, targetY - player.y));
+  player.y += dy;
+  if (collides(world, player)) {
+    player.y -= dy;
+    return player.y;
+  }
+  return targetY;
+}
+
 // Grid traversal selects the first solid cell, including its entry face.
 export function raycast(world, origin, direction, reach = 6) {
   if (!origin.every(Number.isFinite) || !direction.every(Number.isFinite) || !Number.isFinite(reach) || reach < 0) return null;

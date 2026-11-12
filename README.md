@@ -106,7 +106,7 @@ Keyboard shortcuts remain available with either layout.
 | Select block | Tap hotbar | 1–8 / mouse wheel |
 | All materials | Blocks button | B / Blocks button |
 | Toggle flight | Fly button | F / Fly button |
-| Rise / descend in flight | Tap ↑ / ↓ | Tap ↑ / ↓ (or Space / Shift) |
+| Rise / descend in flight | Tap ↑ / ↓ | Hold ↑ / ↓ smoothly; tap Space / Shift for one block |
 | Open / close aimed door | Open / Close door button | E |
 | Creature companions | Friends button | P / Friends button |
 | Discovery journal | Journal button | J / Journal button |
@@ -174,9 +174,9 @@ Caves reduce ambient daylight so torchlight makes a visible difference. New
 endless terrain does not yet include water simulation or oceans; the original
 island keeps its decorative ocean.
 
-**Flight:** turn Fly on, steer with the thumbstick or WASD, and tap the up/down
-controls or keyboard arrow keys to move one block vertically per tap. Space and
-Shift also rise and descend. Holding a key does not repeat altitude changes.
+**Flight:** turn Fly on and steer with the thumbstick or WASD. Hold the keyboard
+up/down arrows to rise/descend smoothly at four blocks per second; release to hover.
+Touchscreen up/down buttons and Space/Shift still move one block per tap.
 Arrow keys move forward/backward when flight is off. Flight respects walls and the
 legacy island boundary; it is not noclip. The ceiling is three blocks above the 40-block
 build height. Turning flight off restores gravity, without fall damage.

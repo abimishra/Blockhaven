@@ -37,6 +37,12 @@ h1{font-size:clamp(44px,6.5vw,76px);letter-spacing:-4px;line-height:1.1;margin:2
 .controls-note{font-size:10px;color:#b1c2af;margin:13px 0 25px}
 .menu-divider{height:1px;background:#ffffff18;margin-bottom:16px}
 .settings-row{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#c7d2c0;margin:13px 0;gap:20px}
+.world-picker{gap:8px}.world-picker label{flex-shrink:0}.world-picker select{min-width:0;flex:1;min-height:44px}.world-picker button,.world-rename{min-height:44px;padding:8px 12px;border-radius:6px;font-size:11px}.world-rename{background:transparent}
+.overlay>.menu-card{margin-block:auto}
+.save-actions button{min-height:44px}button:disabled,select:disabled{opacity:.5;cursor:wait}
+#world-name-dialog{width:min(90vw,440px);max-height:85dvh;overflow:auto;touch-action:pan-y;border:1px solid #d5e5bb66;border-radius:16px;padding:24px;background:#193b30;color:#f5f2e5}
+#world-name-dialog::backdrop{background:#10241fcc}#world-name-dialog h2{margin-top:0;font-size:22px}#world-name-dialog label{display:block;font-size:13px;margin:16px 0 8px}#world-name-input{width:100%;min-height:44px;padding:10px;border:1px solid #ffffff50;border-radius:6px;background:#24473b;color:inherit;user-select:text;touch-action:manipulation}
+#world-name-dialog p{font-size:12px;color:#c7d2c0}#world-name-dialog form>div{display:flex;gap:12px}#world-name-dialog button{flex:1;min-height:44px;padding:10px;border-radius:6px}
 input[type=range]{width:135px;accent-color:#c9df9c}
 select{background:#24473b;color:#e2ead7;border:1px solid #ffffff26;border-radius:5px;padding:4px 7px;font-size:11px}
 .save-actions{display:flex;gap:7px;margin:21px 0}.save-actions button{font-size:10px;padding:8px 12px;border-radius:5px;background:transparent}.save-actions button:last-of-type{margin-left:auto;color:#dcbfb0}

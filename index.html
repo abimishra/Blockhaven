@@ -22,7 +22,7 @@
       <div id="crosshair" aria-hidden="true"><i></i><b></b></div>
       <div id="target-label"></div>
       <button id="use-door" hidden>Open door</button>
-      <div class="world-tag"><span class="live-dot"></span> <span>THE WILDS</span><small id="coordinates"></small></div>
+      <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small></div>
       <div id="creature-label" role="status"></div>
       <div id="look-zone" aria-label="Drag to look around"></div>
       <div id="joystick" aria-label="Drag to move"><div id="stick"></div></div>
@@ -46,15 +46,26 @@
         <button id="play" class="primary">Enter your world <span>↗</span></button>
         <p id="controls-note" class="controls-note">Made for touch. No keyboard needed. Tap once to mine or build.</p>
         <div class="menu-divider"></div>
+        <div class="settings-row world-picker"><label for="world-select">Saved worlds</label><select id="world-select" aria-label="Saved worlds"></select><button id="load-world">Load</button></div>
+        <button id="rename-world" class="world-rename">Rename current world</button>
         <div class="settings-row"><label for="controls">Controls</label><select id="controls"><option value="touch">Touchscreen (iPad)</option><option value="desktop">Keyboard + mouse</option></select></div>
         <div class="settings-row"><label for="sensitivity">Look sensitivity</label><input id="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1" /></div>
         <div class="settings-row"><label for="quality">Graphics</label><select id="quality"><option value="1">Balanced</option><option value="0.75">Battery saver</option><option value="1.5">Crisp</option></select></div>
-        <div class="save-actions"><button id="export">Export world</button><button id="import">Import world</button><button id="reset">New world</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>
+        <div class="save-actions"><button id="export">Export world</button><button id="import">Import as new</button><button id="reset">New world</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>
         <div class="install-note"><span id="offline-status">Preparing offline play...</span><p>iPad: Safari → Share → Add to Home Screen.<br />Wait for “Ready offline” before disconnecting.</p></div>
         <p id="menu-message" role="status"></p>
       </div>
       <div class="corner-note">AN ORIGINAL VOXEL SANDBOX <span>•</span> MADE FOR WANDERING</div>
     </section>
+    <dialog id="world-name-dialog" aria-labelledby="world-name-title">
+      <form method="dialog">
+        <h2 id="world-name-title">Name your world</h2>
+        <label for="world-name-input">World name</label>
+        <input id="world-name-input" maxlength="60" required pattern=".*\S.*" autocomplete="off" />
+        <p>Your other worlds will be kept.</p>
+        <div><button value="cancel" formnovalidate>Cancel</button><button value="save">Save name</button></div>
+      </form>
+    </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>
     <script type="module" src="/src/main.js"></script>

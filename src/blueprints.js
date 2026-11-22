@@ -1,5 +1,6 @@
 import { BLOCKS, doorId, doorInfo, STAIRS, isFullBlock, ladderSupport } from './blocks.js';
 import { collides } from './world.js';
+import { cropConditions, CROP_LIMIT } from './farming-state.js';
 
 export const BLUEPRINT_LIMIT = 4096;
 export function selectionBounds(a, b) {
@@ -58,6 +59,12 @@ export function pasteBlueprint(world, blueprint, origin, turns, player, { blocks
   }
   const preview = Object.create(world);
   preview.get = get;
+  const cropCells = cells.filter(c => BLOCKS[c.id].crop);
+  if ([...world.edits.values()].filter(id => BLOCKS[id]?.crop).length + cropCells.length > CROP_LIMIT) return { error: 'Paste would exceed the 128-crop world limit.' };
+  for (const c of cropCells) {
+    const conditions = cropConditions(preview, ...c.cell);
+    if (conditions.error) return conditions;
+  }
   if (player && collides(preview, player)) return { error: 'Step away from the preview before pasting.' };
   for (const { cell, id, text } of cells) {
     world.set(...cell, id);

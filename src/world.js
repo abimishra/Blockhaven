@@ -1,6 +1,7 @@
 import { BLOCKS, doorId, doorInfo, blockShapes, isFullBlock, orientBlock, gateInfo, ladderSupport } from './blocks.js';
 import { generateChunk, COORD_LIMIT, CHUNK_LIMIT, TERRAIN_VERSION } from './terrain.js';
 import { restorePlayState } from './play-state.js';
+import { cropConditions, CROP_LIMIT } from './farming-state.js';
 export { COORD_LIMIT, CHUNK_LIMIT } from './terrain.js';
 export { BLOCKS, DOOR, doorId, doorInfo, blockBounds, isOnLadder } from './blocks.js';
 
@@ -114,6 +115,11 @@ export class World {
     const block = orientBlock(baseId, orientation), definition = BLOCKS[block];
     if (!definition || definition.door || definition.spawnVehicle || y <= 0 || !this.inBounds(x, y, z)) return { error: 'Choose a placeable object within the world.' };
     if (this.get(x, y, z)) return { error: 'Clear a cell for this object.' };
+    if (definition.crop) {
+      const conditions = cropConditions(this, x, y, z);
+      if (conditions.error) return conditions;
+      if ([...this.edits.values()].filter(id => BLOCKS[id]?.crop).length >= CROP_LIMIT) return { error: 'This world has reached the 128-crop planting limit.' };
+    }
     if (definition.floorSupport && !isFullBlock(this.get(x, y - 1, z))) return { error: 'This object needs a full solid floor block.' };
     const wall = ladderSupport(block);
     if (wall && !isFullBlock(this.get(x + wall[0], y, z + wall[1]))) return { error: 'Attach the ladder to a full solid wall block.' };

@@ -1,6 +1,7 @@
 import { validateCompanions } from './companion-state.js';
 import { restoreVehicles } from './vehicle-state.js';
 import { restoreFactories } from './factory-state.js';
+import { restoreFarming } from './farming-state.js';
 
 export function restorePlayState(data, world) {
   if (data === undefined) data = { time: 0, companions: [], discoveries: [] };
@@ -15,5 +16,6 @@ export function restorePlayState(data, world) {
   const drivingId = data.drivingId ?? null;
   if (drivingId !== null && (typeof drivingId !== 'string' || !vehicles.some(car => car.id === drivingId))) throw new Error('The saved driver does not belong to a rover.');
   const factories = restoreFactories(data.factories, world);
-  return { time: data.time, companions, discoveries: [...discoveries], vehicles, drivingId, factories };
+  const farming = restoreFarming(data.farming, world);
+  return { time: data.time, companions, discoveries: [...discoveries], vehicles, drivingId, factories, farming };
 }

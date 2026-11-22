@@ -24,8 +24,8 @@ export function mockCanvas(t) {
 }
 
 test('500 distinct usable choices cover materials, structural shapes and city objects', () => {
-  assert.equal(choices.length, 500);
-  assert.equal(new Set(choices.map(b => b.name)).size, 500);
+  assert.equal(choices.filter(b => b.id <= 1150).length, 500);
+  assert.equal(new Set(choices.map(b => b.name)).size, choices.length);
   assert.ok(new Set(choices.map(b => b.category)).size >= 20);
   assert.ok(choices.filter(b => b.parts).length >= 150);
   assert.ok(choices.filter(b => b.slab || b.stairs !== undefined || b.fence).length >= 50);
@@ -51,6 +51,7 @@ test('every visible choice can be built through the placement APIs, except the r
   world.set(10, 29, 10, 3);
   world.set(10, 30, 11, 3);
   for (const choice of choices) {
+    world.set(10, 29, 10, choice.crop ? 2 : 3);
     const result = choice.door ? world.placeDoor(10, 30, 10, 0, player) : world.placeObject(10, 30, 10, choice.id, 0, player);
     if (choice.spawnVehicle) assert.ok(result.error);
     else {

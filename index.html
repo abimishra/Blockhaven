@@ -24,7 +24,7 @@
       <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small></div>
       <div id="creature-label" role="status"></div>
-      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Rovers</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints</button></div>
+      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Rovers</button><button id="factory-toggle">Factories</button>            <button id="blueprint-toggle">Blueprints</button><button id="farm-toggle">Farming</button></div>
       <section id="blueprint-panel" hidden aria-label="Blueprint tools">
         <p id="blueprint-status" role="status">Aim at two block corners. Maximum 4096 cells / 32 per side. Clipboard lasts this session only.</p>
         <button id="blueprint-corner">Select aimed corner</button><button id="blueprint-copy">Copy selection</button>
@@ -125,6 +125,14 @@
       <p>Iron Ore becomes Iron, Stone becomes Brick, and Rough Crystal becomes Amethyst. Place all connected machines at the same height, with outputs facing the next machine.</p>
       <p id="factory-message" role="status"></p>
       <button id="factory-close">Back to world</button>
+    </dialog>
+    <dialog id="farm-dialog" class="play-dialog" aria-labelledby="farm-title">
+      <h2 id="farm-title">Peaceful garden</h2>
+      <p>Choose Carrot, Berry or Corn seedlings in Farming inventory. Plant on grass/dirt under open sky. Maximum 128 crops. Water once, then grow during play (30 / 45 / 60 seconds). No hunger or damage.</p>
+      <p id="farm-status"></p><button id="farm-water">Water crop</button><button id="farm-harvest">Harvest and replant</button>
+      <p id="farm-collection"></p><p id="farm-message" role="status"></p>
+      <p>Harvests are saved collection tallies; creative building stays unlimited. Mining clears growth. Block Undo restores seedlings, not growth or harvested collections.</p>
+      <button id="farm-close">Back to world</button>
     </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>

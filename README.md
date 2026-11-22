@@ -1,7 +1,7 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 511 materials, objects and resources, copy and rotate
+endless terrain, build with 513 materials, objects and resources, copy and rotate
 structures, tend peaceful gardens, drive three vehicle types,
 create resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
@@ -32,9 +32,9 @@ Opening the menu or inventory pauses movement and wildlife.
 
 ## What you can do
 
-- Explore streamed forest, meadow, desert and snowy mountain regions, with hills,
-  beaches, trees and connected caves.
-- Build and mine freely with 511 inventory choices, eight quick slots, searchable
+- Explore streamed forest, meadow, desert, snowy mountains, wetlands and mesas,
+  with hills, beaches, trees, caves and editable villages in new worlds.
+- Build and mine freely with 513 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
   drive rovers, trail buggies and delivery trucks, with four vehicles per world.
@@ -219,14 +219,14 @@ The original palette remains available alongside the expanded catalog:
 | Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
 | Lighting | Torch |
 
-The expanded inventory has **511 selectable choices** across 25 categories.
+The expanded inventory has **513 selectable choices** across 25 categories.
 Hidden facing/open-state variants do not inflate that count. Search any of these
 names or category labels; color and material families below expand to each named
 variant:
 
 | Category | Choices | Full catalog / families |
 | --- | ---: | --- |
-| Nature | 5 | Grass, Leaves, Snow, Flower Meadow, Hedge |
+| Nature | 7 | Grass, Leaves, Snow, Flower Meadow, Hedge, Wetland Water, Wetland Reeds |
 | Terrain | 16 | Earth, Sand, Red Sand, Gravel, Peat, Silt, Red Clay, White Clay, Volcanic Ash, Coarse Sand, River Pebbles, Dry Soil, Compost, Garden Soil, Moss Carpet, Alpine Turf |
 | Stone | 40 | Original eight listed above; Granite, Diorite, Gabbro, Travertine, Onyx, Quartzite, Soapstone, Pumice, Tuff, Chalk, Schist, Gneiss, Porphyry, Blue Limestone, Red Granite and Serpentine, each raw and Polished |
 | Wood | 41 | Original five; Cedar, Willow, Walnut, Maple, Pine, Cherry, Ash, Teak, Elm, Cypress, Rosewood and Bamboo, each as Log, Boards and Post |
@@ -472,10 +472,10 @@ Endless JSON exports use a new version and cannot load in older game versions.
 
 ### Find ruins and keep an exploration journal
 
-**Create a new world for ruins.** Existing endless worlds keep terrain revision 1,
-and original finite islands keep their old generator. They still get day/night,
+**Create a new world for new terrain.** Existing endless worlds keep their saved
+terrain revision (1, 2 or 3), and finite islands keep their old generator. They still get day/night,
 sound, undo and companions; upgrading never inserts a ruin into an existing build.
-New endless worlds use terrain revision 2.
+New endless worlds use terrain revision 3, which also adds villages and two biomes.
 
 1. Pause and choose **New world**. Name it, enter, then tap **Journal** (or **J**).
 2. Read the nearby landmark hint. It gives X and Z coordinates; the HUD shows
@@ -495,6 +495,23 @@ revealing new landmarks. They contain decorative materials, not loot chests,
 enemies or quests. The journal saves per world, travels in exports and shows the
 latest 50 entries; it retains the latest 10,000 discoveries. Menu/dialog time does
 not advance the game. Existing-world journals explain how to start a ruin world.
+
+### Wetlands, mesas and peaceful villages
+
+New revision-three worlds add **Reed wetlands**, with low wet ground, decorative
+water and reeds, and **Redrock mesas**, with layered red/cream rock plateaus.
+Wetland Water does not flow and does not introduce swimming or drowning.
+
+The journal also hints at seeded villages. Approach their centers near ground
+level to record them, then explore their paths and editable buildings:
+**Reedbank**, **Clayridge**, **Snowbell**, **Sunshade** and **Willowcross** vary with
+the surrounding biome. These are original village structures, not trading NPCs
+or protected settlements. Friendly wildlife can roam nearby; there are no enemies.
+Repair a village, connect it to your roads, or use blueprints to extend it.
+
+Villages and new biomes appear only in worlds using terrain revision three.
+Old worlds are not upgraded or overwritten: create a new world to explore the
+new terrain, and keep old builds in their original saved worlds.
 
 ## Friendly wildlife
 

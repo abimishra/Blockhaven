@@ -162,7 +162,7 @@ Keyboard shortcuts remain available with either layout.
 | Toggle flight | Fly button | F / Fly button |
 | Rise / descend in flight | Tap ↑ / ↓ | Hold ↑ / ↓ smoothly; tap Space / Shift for one block |
 | Use aimed door, gate, sign or machine | Context button below crosshair | E |
-| Enter / exit nearby rover | Drive rover / Exit rover | E |
+| Enter / exit nearby vehicle | Drive vehicle / Exit vehicle | E |
 | Drive / reverse / steer | Left thumbstick | W/S or up/down; A/D or left/right |
 | Brake while driving | Hold BRAKE | Hold Space |
 | Manage parked vehicles | Vehicles button | Vehicles button |
@@ -319,11 +319,11 @@ their actual open/closed geometry for collision. A gate cannot close through you
 2. Select **Rover Kit**, **Trail Buggy Kit** or **Delivery Truck Kit** from Blocks.
    Aim at a clear road surface a few blocks away
    and Build once. Leave about three blocks of width and three blocks of headroom.
-3. Walk within four blocks and tap **Drive rover**, or press **E**. Flight switches
+3. Walk within four blocks and tap **Drive vehicle**, or press **E**. Flight switches
    off while seated. The camera follows from behind.
 4. On iPad, push the joystick up/down to drive/reverse and left/right to steer.
    On desktop, use W/S and A/D, or the arrow keys. You need some speed to turn.
-5. Hold **BRAKE** or Space to stop. Tap **Exit rover** or press E to get out.
+5. Hold **BRAKE** or Space to stop. Tap **Exit vehicle** or press E to get out.
    If the exit is obstructed, move to a clearer area first.
 6. Open **Vehicles** to find parked vehicles by coordinates. Walk within five blocks
    of an empty vehicle to remove it. There are four shared vehicle slots per world.

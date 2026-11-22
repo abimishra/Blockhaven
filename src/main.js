@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, moveHorizontal, moveFlight, spawn, raycast, random } from './world.js';
-import { blockShapes, isFullBlock, gateInfo, isOnLadder, orientBlock, FACTORY_RESOURCES, machineDirection } from './blocks.js';
+import { blockShapes, isFullBlock, gateInfo, isOnLadder, orientBlock, FACTORY_RESOURCES, FACTORY_RECIPES, machineDirection, machinePorts } from './blocks.js';
 import { createSignLabels } from './sign-labels.js';
 import { createVehicles, findVehicleExit } from './vehicles.js';
 import { createFactories } from './factories.js';
@@ -601,17 +601,19 @@ async function start() {
     $('factory-status').textContent = machine ? machine.status : 'Aim at a machine and tap Inspect machine (or E) to see power, cargo and storage.';
     $('factory-settings').hidden = machine?.kind !== 'extractor';
     if (machine?.kind === 'extractor') {
-      $('factory-resource').replaceChildren(...[FACTORY_RESOURCES.ironOre, FACTORY_RESOURCES.stone, FACTORY_RESOURCES.roughCrystal].map(id => {
+      $('factory-resource').replaceChildren(...FACTORY_RECIPES.map(([id]) => {
         const option = document.createElement('option');
         option.value = id; option.textContent = BLOCKS[id].name; return option;
       }));
       $('factory-resource').value = String(machine.resource);
     }
     const [dx, dz] = machine ? machineDirection(machine.id) : [0, 0];
-    $('factory-detail').textContent = !machine ? 'Production pauses in menus and while the game is closed. Building remains unlimited.'
+    const directions = vector => vector[0] < 0 ? 'west (-X)' : vector[0] > 0 ? 'east (+X)' : vector[1] < 0 ? 'north (-Z)' : 'south (+Z)';
+    $('factory-detail').textContent = !machine ? 'Production pauses in menus and while the game is closed. Building remains unlimited. Corners receive at their side port; splitters alternate front/right output, skipping blocked bins.'
       : machine.kind === 'generator' ? 'Free creative power. No fuel, cables, explosions or damage.'
         : machine.kind === 'storage' ? 'Collect the contents to keep a per-world production tally.'
-          : `Output faces ${dx < 0 ? 'west (-X)' : dx > 0 ? 'east (+X)' : dz < 0 ? 'north (-Z)' : 'south (+Z)'}. Cargo: ${machine.cargo ? BLOCKS[machine.cargo.id].name : 'none'}.`;
+          : `Input ${machinePorts(machine.id).inputs.map(directions).join(' / ')}; output ${machinePorts(machine.id).outputs.map(directions).join(' / ')}. ${machine.kind === 'splitter' ? 'Alternates outputs fairly; skips blocked destinations.' : ''} Cargo: ${machine.cargo ? BLOCKS[machine.cargo.id].name : 'none'}.`;
+    $('factory-recipes').textContent = `Processor recipes: ${FACTORY_RECIPES.map(([a, b]) => `${BLOCKS[a].name} → ${BLOCKS[b].name}`).join(' / ')}.`;
     $('factory-stock').textContent = machine?.stock.length ? machine.stock.map(([id, count]) => `${BLOCKS[id].name}: ${count}`).join(' / ') : '';
     $('factory-collect').hidden = machine?.kind !== 'storage';
     $('factory-collect').disabled = !machine?.stock.length;

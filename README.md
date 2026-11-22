@@ -473,9 +473,13 @@ The inventory uses native dialogs, supported by Safari/iPadOS 15.4 and newer.
 World changes and player position save every three seconds and when pausing.
 Background/close saves are best effort; pause and wait for "Saved on this device"
 before closing Safari. Named worlds live separately in IndexedDB on this device.
-Choose a world under **Saved worlds**, then **Load** to switch. **New world** and
-**Import as new** keep all existing worlds; **Rename current world** changes its
-label. A failed save blocks switching rather than discarding unsaved changes.
+Choose a world under **Saved worlds**, then **Load** to switch. **Randomize world**
+shows a temporary preview without a name prompt or a new save. Randomize repeatedly
+until you like the terrain, then **Play this world** to save it automatically.
+An unplayed preview is discarded when you randomize again, load a saved world or
+reload. Even the first visit stays unsaved until Play. **Import as new** keeps all
+existing worlds; **Rename current world** changes a saved world's label.
+A failed save blocks switching rather than discarding unsaved changes.
 The original single-island save migrates once and remains untouched as a recovery
 copy. Export individual JSON backups: browser storage can be cleared or evicted,
 and worlds are not synced to GitHub or another device.
@@ -503,7 +507,8 @@ terrain revision (1, 2 or 3), and finite islands keep their old generator. They 
 sound, undo and companions; upgrading never inserts a ruin into an existing build.
 New endless worlds use terrain revision 3, which also adds villages and two biomes.
 
-1. Pause and choose **New world**. Name it, enter, then tap **Journal** (or **J**).
+1. Pause and choose **Randomize world**, then **Play this world**.
+   Tap **Journal** (or **J**) once playing.
 2. Read the nearby landmark hint. It gives X and Z coordinates; the HUD shows
    your current X / height / Z. Negative coordinates are normal.
 3. Walk or fly toward those coordinates. Descend near the ground when you arrive:
@@ -651,8 +656,9 @@ not implemented.
 
 ## World care and troubleshooting
 
-- **Save another project:** pause, select **New world**, give it a name and confirm.
-  Your current world is kept. Use **Saved worlds → Load** to return.
+- **Save another project:** pause, select **Randomize world**, then **Play this world**
+  to keep the preview. Rename it afterward if you like. Your current world is kept.
+  Use **Saved worlds → Load** to return.
 - **Move a build to another device:** export that world as JSON, transfer the file,
   then choose **Import as new** on the other device. There is no automatic sync.
 - **Recover an accidental edit:** use Undo before switching worlds or reloading.

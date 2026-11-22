@@ -16,6 +16,8 @@ import { EditHistory } from './edit-history.js';
 import { createAtmosphere, sampleDay, DAY_LENGTH } from './atmosphere.js';
 import { createGameAudio } from './audio.js';
 import { discoverRuin } from './discoveries.js';
+import { createLocalId } from './local-id.js';
+import { parseLibraryBackup } from './library-backup.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -727,7 +729,7 @@ async function start() {
       if (!world.inBounds(...cell)) { toast('You reached the build-height or coordinate limit.'); return; }
       const orientation = ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4;
       if (BLOCKS[selected].spawnVehicle) {
-        const result = vehicles.spawn(cell[0] + 0.5, cell[1] + 0.01, cell[2] + 0.5, player.yaw, crypto.randomUUID(), player);
+        const result = vehicles.spawn(cell[0] + 0.5, cell[1] + 0.01, cell[2] + 0.5, player.yaw, createLocalId(), player);
         if (result.error) { toast(result.error); return; }
         snapshotVehicles(); markDirty(); toast('Rover ready! Walk near it, then tap Drive rover or press E.');
         return;
@@ -851,13 +853,36 @@ async function start() {
       $('menu-message').textContent = 'World exported. Keep the downloaded file as a backup.';
     } catch (error) { console.error('Export failed', error); $('menu-message').textContent = `Export failed: ${error.message}`; }
   });
+  $('export-all').addEventListener('click', async () => {
+    try {
+      if (saveBlocked || !library) throw new Error('World storage is unavailable. Export the current recovery world instead.');
+      if (!await save()) throw new Error('Saving failed. Export the current world before closing.');
+      const data = { format: 'blockhaven-library-backup', version: 1, ...await library.backup() };
+      parseLibraryBackup(data);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url; anchor.download = `blockhaven-all-worlds-${new Date().toISOString().slice(0, 10)}.json`; anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      $('menu-message').textContent = `Exported all ${data.worlds.length} worlds. Keep the file in Files or iCloud Drive.`;
+    } catch (error) { console.error('World-library export failed', error); $('menu-message').textContent = `Backup failed: ${error.message}`; }
+  });
   $('import').addEventListener('click', () => $('import-file').click());
   $('import-file').addEventListener('change', async event => {
     const file = event.target.files[0];
     if (!file) return;
     try {
       if (file.size > 50_000_000) throw new Error('World files must be smaller than 50 MB.');
-      const snapshot = await file.text(), restored = World.restore(snapshot);
+      const snapshot = await file.text(), data = JSON.parse(snapshot);
+      if (data.format === 'blockhaven-library-backup') {
+        const entries = parseLibraryBackup(data);
+        await changeWorld(async () => {
+          const records = await library.importMany(entries);
+          adoptWorld(records[0], World.restore(records[0].snapshot));
+          $('menu-message').textContent = `Imported ${records.length} worlds as new copies. Existing worlds were kept.`;
+        });
+        return;
+      }
+      const restored = World.restore(snapshot);
       const name = await askWorldName('Name the imported world', file.name.replace(/\.json$/i, ''));
       if (name === null) return;
       await changeWorld(async () => {

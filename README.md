@@ -72,6 +72,50 @@ The development server deliberately does not install a service worker.
 HTTP on a Mac's LAN IP allows online play, but **does not enable offline
 installation on iPad**. Use an HTTPS deployment for that.
 
+### Automatic local launch and stable iPad address
+
+On the current Mac, both games are configured as macOS user login services:
+Blockhaven uses port **4186**, and Block Builder uses **8765**. They start at login
+and restart after a process exits. The desktop **Play Block Games.command** opens
+both games. The Mac must remain awake, logged in and on the same Wi-Fi as the iPad.
+
+Use <http://abis-macbook-pro.local:4186/> for Blockhaven and
+<http://abis-macbook-pro.local:8765/> for Block Builder. These Bonjour names avoid
+changing numeric Wi-Fi addresses, provided your network supports local hostname
+discovery. Guest Wi-Fi, client isolation or a VPN can block access. A router DHCP
+reservation is an alternative; it requires configuring your router.
+
+For manual preview with a Bonjour name on another Mac:
+
+```sh
+BLOCKHAVEN_LAN_HOST="$(scutil --get LocalHostName).local" npm run preview -- --port 4186 --strictPort
+```
+
+Only the configured hostname is added to Vite's host allowlist; it is not disabled
+globally. World and rover creation work on plain HTTP LAN origins even when
+`crypto.randomUUID` is unavailable.
+
+**Back up before changing addresses.** A numeric IP, a `.local` name and a different
+port each have separate browser saves. Export from the original address on the
+iPad where the worlds exist, then import at the stable address. Missing worlds
+at a new address do not mean the old ones were deleted. Keep old bookmarks until
+the transfer is verified; do not clear site data.
+
+In the pause menu, **Back up all worlds** exports one JSON file containing every
+named world and its active selection. Keep it in Files or iCloud Drive. Use
+**Import as new** to restore this file: all worlds are validated first and imported
+atomically as separate copies, keeping existing worlds. A failed import rolls
+back new copies and the active selection. Per-world **Export world** remains
+available. The current import size limit is 50 MB; use individual world exports
+if a combined backup exceeds it.
+
+Physical iPad acceptance remains pending: test joystick/look multitouch, single
+mine/build taps, flight, inventory in both orientations, rover steering/braking,
+and exporting/importing through Files. Pause, wait for Saved, reload and confirm
+the build persists. Browser emulation does not verify physical Safari performance.
+Plain HTTP LAN hosting is online-only; HTTPS remains required for independent
+offline installation.
+
 ## Install on iPad (no App Store)
 
 1. Open your HTTPS deployment in Safari. Hosting has not been enabled yet.

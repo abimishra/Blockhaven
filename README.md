@@ -1,7 +1,7 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 513 materials, objects and resources, copy and rotate
+endless terrain, build with 514 materials, objects and resources, copy and rotate
 structures, tend peaceful gardens, drive three vehicle types,
 create resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
@@ -34,7 +34,7 @@ Opening the menu or inventory pauses movement and wildlife.
 
 - Explore streamed forest, meadow, desert, snowy mountains, wetlands and mesas,
   with hills, beaches, trees, caves and editable villages in new worlds.
-- Build and mine freely with 513 inventory choices, eight quick slots, searchable
+- Build and mine freely with 514 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
   drive rovers, trail buggies and delivery trucks, with four vehicles per world.
@@ -42,6 +42,8 @@ Opening the menu or inventory pauses movement and wildlife.
 - Plant, water and harvest carrots, berries and corn; keep a saved harvest tally.
 - Connect generators, extractors, straight/corner/splitter conveyors, processors
   and storage bins into working, peaceful factories with five production recipes.
+- Deliberately activate a small Blast Crate terrain explosion with confirmation
+  and one-action Undo; no player, creature or vehicle damage.
 - Walk, run on keyboard, jump or fly with collision; use a visible first-person tool.
 - Undo and redo the latest 100 editing actions within the current session.
 - Meet eight original friendly species and keep up to three named companions per
@@ -169,6 +171,7 @@ Keyboard shortcuts remain available with either layout.
 | Select / copy / rotate / paste blueprint | Blueprint panel buttons | X / C / R / V while blueprint mode is on |
 | Tend planted crops | Aim and choose Tend crop | E |
 | View harvest collection | Farming button | Farming button |
+| Preview a Blast Crate | Aim and choose Preview blast | E, then confirm in the dialog |
 | Creature companions | Friends button | P / Friends button |
 | Discovery journal | Journal button | J / Journal button |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
@@ -219,7 +222,7 @@ The original palette remains available alongside the expanded catalog:
 | Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
 | Lighting | Torch |
 
-The expanded inventory has **513 selectable choices** across 25 categories.
+The expanded inventory has **514 selectable choices** across 26 categories.
 Hidden facing/open-state variants do not inflate that count. Search any of these
 names or category labels; color and material families below expand to each named
 variant:
@@ -243,6 +246,7 @@ variant:
 | Factory | 7 | Generator, Extractor, Conveyor, Conveyor Corner, Conveyor Splitter, Processor, Storage Bin |
 | Resources | 21 | Iron Ore, Rough Crystal, Copper Ore, Gold Ore, Coal Seam, Sulfur Ore, Tin Ore, Zinc Ore, Ruby Matrix, Sapphire Matrix, Jade, Citrine, Rose Quartz, Obsidian, Salt Crystal, Lapis, Malachite, Factory Clay, Glazed Pottery, Raw Copper Ore, Copper Sheet |
 | Farming | 3 | Carrot Seedling, Berry Seedling, Corn Seedling |
+| Creative tools | 1 | Blast Crate |
 | Wood Shapes | 36 | Slab, Stairs and Fence in each of the 12 woods |
 | Stone Shapes | 32 | Slab and Column in each of the 16 new stones |
 | Roofs | 20 | Roof Shingles and Roof Step in each of the 10 masonry colors |
@@ -440,6 +444,28 @@ require tending while the game is closed. Mining a crop or its soil removes it.
 Undo restores the plant block, not its discarded watering/growth state. Harvest
 tallies survive saves/exports and are separate from block Undo.
 
+### Use Blast Crates carefully
+
+**Export a backup before blasting near important builds.** Blast Crates are the
+one deliberate terrain-destruction tool; ordinary play remains peaceful.
+
+1. Place **Blast Crate** from Creative tools.
+2. Aim at it and choose **Preview blast** (E). Read the removal preview.
+3. Confirm the checkbox and activation button only when you want those blocks
+   removed. Cancel is focused initially and leaves the terrain unchanged.
+   Activation rechecks the preview; a changed area requires a fresh preview.
+4. The blast removes a small radius-two sphere of block centers. Dependency
+   cleanup can also remove complete door pairs, signs or attached supported objects.
+   The foundation remains protected.
+5. Use one **Undo** to restore the removed terrain and sign text. Step out of
+   restored geometry if Undo reports a collision.
+
+There is no player, creature or vehicle damage, knockback, chain reaction or
+automatic ignition. Other Blast Crates do not detonate by themselves. Effects
+are a short original particle flash and optional synthesized sound. Factory
+cargo/progress and crop growth are not restored by block Undo; collect/harvest
+before blasting. Existing production/harvest collection tallies remain unchanged.
+
 Old saved islands remain compatible: the original eight block IDs and terrain
 generation are unchanged. Expanded saves require this version or newer.
 The inventory uses native dialogs, supported by Safari/iPadOS 15.4 and newer.
@@ -518,8 +544,9 @@ new terrain, and keep old builds in their original saved worlds.
 The island has eight original creature species with distinct blocky silhouettes,
 movement patterns and personalities, including curious floaters, shy hoppers,
 slow grazers and glowing fliers. Walk nearby to see a creature's name and trait.
-They are part of creative play: no attacks, player damage, explosions or damage
-to your buildings. Survival systems are not included.
+They are part of creative play: no attacks or player damage, and creatures never
+damage your buildings. Only deliberately activated Blast Crates remove terrain.
+Survival systems are not included.
 
 | Creature | Personality |
 | --- | --- |
@@ -704,14 +731,16 @@ depends on the iPad; real-device Safari testing remains recommended.
 ## What is not in the game yet
 
 This is a peaceful creative sandbox, not a full Minecraft replacement. There is
-no survival, health, hunger, combat, hostile spawning, explosions, general crafting,
+no survival, health, hunger, combat, hostile spawning, general crafting,
 inventory scarcity or breeding. There are no portals, alternate realms,
 flowing water/oceans in endless worlds, swimming, boats, NPC traffic or trading,
 redstone-style circuits, multiplayer, cloud sync, upper slabs, slab combining,
 blueprint file sharing or arbitrary area-fill tools.
 The original finite island's ocean is decorative and does not simulate water.
 Blocks do not fall, melt or catch fire. Only the Farming seedlings grow; factories
-use a small explicit recipe list, not a full resource economy. Creature companions cannot be ridden or released yet.
+use a small explicit recipe list, not a full resource economy. Blast Crates require
+deliberate confirmation and never chain-react. Creature companions cannot be
+ridden or released yet.
 
 The world is much wider than the original island but still only 40 blocks high,
 with practical horizontal coordinate limits and a bounded nearby render distance.

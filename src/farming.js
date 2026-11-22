@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { CROPS, CROP_LIMIT, createFarmingState } from './farming-state.js';
+import { CROPS, CROP_LIMIT, createFarmingState, cropStage } from './farming-state.js';
+
+const STAGE_HEIGHTS = { carrot: [0.12, 0.26, 0.4], berry: [0.2, 0.45, 0.75], corn: [0.3, 0.8, 1.4] };
+const STAGE_COLORS = ['#9ccf6a', '#5f9a43'];
 
 export function createFarming(scene, world) {
   const model = createFarmingState(world);
@@ -11,13 +14,14 @@ export function createFarming(scene, world) {
   function render() {
     let count = 0;
     for (const c of world.playState.farming.crops) {
-      const ratio = c.growth / CROPS[c.kind].seconds;
+      const stage = cropStage(c), height = STAGE_HEIGHTS[c.kind][stage];
+      const color = new THREE.Color(stage === 2 ? CROPS[c.kind].color : STAGE_COLORS[stage]);
       for (let part = 0; part < 3; part++) {
-        const [x, y, z] = c.cell, height = c.kind === 'corn' ? 0.3 + ratio * 1.1 : c.kind === 'berry' ? 0.2 + ratio * 0.55 : 0.1 + ratio * 0.3;
+        const [x, y, z] = c.cell;
         dummy.position.set(x + 0.3 + part * 0.2, y + height / 2, z + 0.5);
         dummy.scale.set(c.kind === 'berry' ? 0.26 : 0.12, height, c.kind === 'carrot' ? 0.3 : 0.16);
         dummy.updateMatrix(); mesh.setMatrixAt(count, dummy.matrix);
-        mesh.setColorAt(count++, new THREE.Color(ratio === 1 ? CROPS[c.kind].color : '#76aa4e'));
+        mesh.setColorAt(count++, color);
       }
     }
     mesh.count = count; mesh.instanceMatrix.needsUpdate = true;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World, spawn } from '../src/world.js';
 import { CROP_SEEDS } from '../src/blocks.js';
-import { createFarmingState, CROPS, restoreFarming } from '../src/farming-state.js';
+import { createFarmingState, CROPS, restoreFarming, cropStage, CROP_STAGES } from '../src/farming-state.js';
 import { EditHistory } from '../src/edit-history.js';
 
 test('three crops water, grow only during play, harvest distinct saved yields and replant', () => {
@@ -48,4 +48,21 @@ test('conditions, limits, support removal and invalid imported farming state are
   for (let x = 2; x < 10; x++) for (let z = 2; z < 18; z++) { world.set(x, 29, z, 2); world.set(x, 30, z, CROP_SEEDS.berry); }
   world.set(11, 29, 20, 2);
   assert.match(world.placeObject(11, 30, 20, CROP_SEEDS.corn, 0).error, /128/);
+});
+
+test('each crop shows seedling, growing and ripe stages only as watered play time passes', () => {
+  const world = new World(123, { endless: true });
+  world.set(0, 29, -5, 2);
+  assert.ok(world.placeObject(0, 30, -5, CROP_SEEDS.corn, 0).cells);
+  const farm = createFarmingState(world), crop = () => farm.inspect(0, 30, -5);
+  assert.deepEqual(CROP_STAGES, ['seedling', 'growing', 'ripe']);
+  assert.equal(cropStage(crop()), 0);
+  farm.water(0, 30, -5);
+  farm.update(29.9); assert.equal(cropStage(crop()), 0);
+  farm.update(0.1); assert.equal(cropStage(crop()), 1);
+  farm.update(29.9); assert.equal(cropStage(crop()), 1);
+  assert.ok(farm.harvest(0, 30, -5).error);
+  farm.update(0.1); assert.equal(cropStage(crop()), 2);
+  assert.ok(farm.harvest(0, 30, -5).message);
+  assert.equal(cropStage(crop()), 0);
 });

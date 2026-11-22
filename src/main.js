@@ -20,7 +20,7 @@ import { createLocalId } from './local-id.js';
 import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
 import { createFarming } from './farming.js';
-import { CROPS } from './farming-state.js';
+import { CROPS, CROP_STAGES, cropStage } from './farming-state.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -622,7 +622,7 @@ async function start() {
   let farmCell = null;
   function renderFarm() {
     const crop = farmCell && farming.inspect(...farmCell);
-    $('farm-status').textContent = crop ? `${BLOCKS[world.get(...farmCell)].name}: ${Math.floor(crop.growth / CROPS[crop.kind].seconds * 100)}% grown · ${crop.watered ? 'watered' : 'needs water'}.` : 'Aim at a planted crop and tap Tend crop (or E).';
+    $('farm-status').textContent = crop ? `${BLOCKS[world.get(...farmCell)].name}: ${CROP_STAGES[cropStage(crop)]} (stage ${cropStage(crop) + 1}/3, ${Math.floor(crop.growth / CROPS[crop.kind].seconds * 100)}% grown) · ${crop.watered ? 'watered' : 'needs water'}.` : 'Aim at a planted crop and tap Tend crop (or E).';
     $('farm-water').disabled = !crop || crop.watered;
     $('farm-harvest').disabled = !crop || crop.growth < CROPS[crop.kind].seconds;
     $('farm-collection').textContent = `Saved harvests: ${world.playState.farming.collected.map(([kind, count]) => `${CROPS[kind].harvest} ${count}`).join(' / ') || 'none yet'}.`;

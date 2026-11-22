@@ -1,13 +1,16 @@
 import { collides } from './world.js';
 import { BLOCKS } from './blocks.js';
 import { FACTORY_LIMIT } from './factory-state.js';
+import { CROP_LIMIT } from './farming-state.js';
 
 export function worldLimitError(world) {
-  let machines = 0;
+  let machines = 0, crops = 0;
   for (const id of world.edits.values()) {
     if (BLOCKS[id]?.machine) machines++;
+    if (BLOCKS[id]?.crop) crops++;
   }
   if (machines > FACTORY_LIMIT) return `Restoring would exceed the ${FACTORY_LIMIT}-machine world limit. Remove some machines first.`;
+  if (crops > CROP_LIMIT) return `Restoring would exceed the ${CROP_LIMIT}-crop world limit. Harvest or remove some crops first.`;
   return null;
 }
 
@@ -44,7 +47,7 @@ export class EditHistory {
         else if (this.world.getSignText(...change.cell)) this.world.setSignText(...change.cell, '');
       }
       if (collides(this.world, player)) return { error: 'Step away before restoring blocks here.' };
-      const limitError = changes.some(change => BLOCKS[change[side]]?.machine) && worldLimitError(this.world);
+      const limitError = changes.some(change => BLOCKS[change[side]]?.machine || BLOCKS[change[side]]?.crop) && worldLimitError(this.world);
       if (limitError) return { error: limitError };
       return { cells: changes.map(change => change.cell) };
     });

@@ -7,6 +7,11 @@ export const CROPS = {
   corn: { seconds: 60, yield: 2, harvest: 'Corn cobs', color: '#f4d268' },
 };
 const key = cell => cell.join(',');
+export const CROP_STAGES = ['seedling', 'growing', 'ripe'];
+export function cropStage(crop) {
+  const ratio = crop.growth / CROPS[crop.kind].seconds;
+  return ratio >= 1 ? 2 : ratio >= 0.5 ? 1 : 0;
+}
 export function cropConditions(world, x, y, z) {
   if (![1, 2].includes(world.get(x, y - 1, z))) return { error: 'Plant on grass or dirt, not stone or flooring.' };
   for (let h = y + 1; h < 40; h++) if (world.get(x, h, z)) return { error: 'Crops need open sky above them.' };

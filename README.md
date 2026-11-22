@@ -1,8 +1,8 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 500 materials, objects and resources, drive city rovers,
-create small resource factories, meet friendly wildlife,
+endless terrain, build with 500 materials, objects and resources, copy and rotate
+structures, drive city rovers, create small resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
 building offline through peaceful days and starry nights.
 No accounts, analytics, external assets, or paid services. Not affiliated with
@@ -37,6 +37,7 @@ Opening the menu or inventory pauses movement and wildlife.
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
   drive up to four saved rovers per world.
+- Copy and rotate structures with a bounded blueprint clipboard and atomic Undo.
 - Connect generators, extractors, conveyors, processors and storage bins into
   working, peaceful creative factories with three production recipes.
 - Walk, run on keyboard, jump or fly with collision; use a visible first-person tool.
@@ -162,6 +163,8 @@ Keyboard shortcuts remain available with either layout.
 | Brake while driving | Hold BRAKE | Hold Space |
 | Manage parked rovers | Rovers button | Rovers button |
 | View production collection | Factories button | Factories button |
+| Blueprint mode | Blueprints button | G |
+| Select / copy / rotate / paste blueprint | Blueprint panel buttons | X / C / R / V while blueprint mode is on |
 | Creature companions | Friends button | P / Friends button |
 | Discovery journal | Journal button | J / Journal button |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
@@ -367,6 +370,27 @@ machine structure, **not** its discarded production state; collect bins first.
 Pipes, tanks, vents and other industrial pieces are decorative unless explicitly
 one of the five functional machine types.
 
+### Copy buildings with blueprints
+
+1. Exit your vehicle and tap **Blueprints** (or G). Normal Mine/Build actions now
+   select corners instead of changing blocks.
+2. Aim at one corner block of your structure and choose **Select corner** (X).
+   Aim at the opposite corner and select again. Include the entire structure,
+   both door halves and any floor/wall supports needed by signs or ladders.
+3. Choose **Copy** (C). The clipboard contains solid objects and sign text, not
+   air that erases terrain. The cyan box previews the copied footprint.
+4. Aim at the face of an existing block beside a clear destination. The adjacent
+   cell is the paste origin. Choose **Rotate 90 degrees** (R) as needed.
+5. Step outside the preview, then choose **Paste** (V). Occupied destinations,
+   missing supports, vehicles, player collisions and world limits are rejected
+   without partially replacing blocks.
+6. One **Undo** reverses the whole paste. Choose **Finish** (G) for normal tools.
+
+A selection is limited to **4096 cells**, with no side longer than **32 blocks**.
+Doors, stairs, gates, machines and signs rotate with the structure. Copies of
+machines begin with fresh production state, not duplicated cargo. Clipboard contents are session-local, not a file export or OS clipboard.
+World backups still save the resulting pasted builds.
+
 Old saved islands remain compatible: the original eight block IDs and terrain
 generation are unchanged. Expanded saves require this version or newer.
 The inventory uses native dialogs, supported by Safari/iPadOS 15.4 and newer.
@@ -529,7 +553,8 @@ bridges possible. Structures do not collapse: unsupported blocks stay in place.
 Most materials are visual building choices; the five factory types described
 above are functional, with three simple recipes rather than a full crafting tree.
 Build one floor or section at a time; the latest 100 edits can be undone during
-the current session. There is no area-fill or structure-copy tool yet.
+the current session. Blueprints copy/rotate structures; arbitrary area-fill is
+not implemented.
 
 ## World care and troubleshooting
 
@@ -613,14 +638,14 @@ depends on the iPad; real-device Safari testing remains recommended.
 ## What is not in the game yet
 
 This is a peaceful creative sandbox, not a full Minecraft replacement. There is
-no survival, health, hunger, combat, hostile spawning, explosions, crafting,
-smelting, inventory scarcity, farming or breeding. There are no portals, alternate
-realms, flowing water/oceans in endless worlds, swimming, boats, vehicles,
-redstone-style circuits, machines, multiplayer, cloud sync, furniture, signs,
-ladders, fence gates, upper slabs, slab combining, copy/paste or area-fill tools.
+no survival, health, hunger, combat, hostile spawning, explosions, general crafting,
+inventory scarcity, farming or breeding. There are no portals, alternate realms,
+flowing water/oceans in endless worlds, swimming, boats, NPC traffic or trading,
+redstone-style circuits, multiplayer, cloud sync, upper slabs, slab combining,
+blueprint file sharing or arbitrary area-fill tools.
 The original finite island's ocean is decorative and does not simulate water.
 Blocks do not fall, grow, melt or catch fire. Gems/metals are building materials,
-not resource progression. Creature companions cannot be ridden or released yet.
+not resource progression; factories use a small explicit recipe list. Creature companions cannot be ridden or released yet.
 
 The world is much wider than the original island but still only 40 blocks high,
 with practical horizontal coordinate limits and a bounded nearby render distance.

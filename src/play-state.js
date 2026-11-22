@@ -11,7 +11,7 @@ export function restorePlayState(data, world) {
   const discoveries = data.discoveries === undefined ? [] : data.discoveries;
   if (!Array.isArray(discoveries) || discoveries.length > 10_000 ||
       new Set(discoveries).size !== discoveries.length ||
-      discoveries.some(id => typeof id !== 'string' || !/^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/.test(id) || id.split(',').some(value => Number(value) < -6250 || Number(value) > 6249))) throw new Error('The world contains an invalid discovery journal.');
+      discoveries.some(id => typeof id !== 'string' || !/^(v:)?(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/.test(id) || id.replace(/^v:/, '').split(',').some(value => Number(value) < (id.startsWith('v:') ? -3907 : -6250) || Number(value) > (id.startsWith('v:') ? 3906 : 6249)) || id.startsWith('v:') && world?.terrain < 3)) throw new Error('The world contains an invalid discovery journal.');
   const vehicles = restoreVehicles(data.vehicles, world);
   const drivingId = data.drivingId ?? null;
   if (drivingId !== null && (typeof drivingId !== 'string' || !vehicles.some(car => car.id === drivingId))) throw new Error('The saved driver does not belong to a rover.');

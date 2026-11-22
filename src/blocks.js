@@ -408,3 +408,6 @@ export function machinePorts(id) {
 }
 export const BUGGY_KIT = add('Trail Buggy Kit', '#78b59b', 'Vehicles', 'machine', { spawnVehicle: 'buggy', solid: false });
 export const TRUCK_KIT = add('Delivery Truck Kit', '#c6a164', 'Vehicles', 'crate', { spawnVehicle: 'truck', solid: false });
+export const SHALLOW_WATER = add('Wetland Water', '#64a8ae', 'Nature', 'water', { solid: false, transparent: true });
+export const REEDS = add('Wetland Reeds', '#b7b970', 'Nature', 'grassTop', { solid: false, floorSupport: true,
+  parts: [box(0.28, 0, 0.38, 0.34, 0.8, 0.44), box(0.56, 0, 0.6, 0.62, 0.95, 0.66), box(0.68, 0, 0.3, 0.74, 0.65, 0.36)] });

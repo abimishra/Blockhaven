@@ -50,7 +50,7 @@ test('endless terrain crosses signed chunk boundaries and supports remote buildi
 
 test('bounded natural LRU regenerates identically and preserves sparse edits after eviction', () => {
   const world = new World(444, { endless: true });
-  const natural = generateChunk(444, -1, -1);
+  const natural = generateChunk(444, -1, -1, world.terrain);
   for (let x = -16; x < 0; x++) for (let z = -16; z < 0; z++)
     for (let y = 0; y < HEIGHT; y++)
       assert.equal(world.get(x, y, z), natural[x + 16 + CHUNK * (z + 16 + CHUNK * y)]);
@@ -101,7 +101,7 @@ test('surface cave entrances lead along walkable galleries into connected underg
     // entrances at x=+/-64; feet always have a solid floor and two clear cells.
     for (let x = -120; x <= 120; x++) {
       const z = -48;
-      const h = terrainColumn(seed, x, z).height;
+      const h = terrainColumn(seed, x, z, world.terrain).height;
       const phase = ((x % 128) + 128) % 128;
       const floor = Math.min(phase, 128 - phase) <= 2 ? 4 :
         4 + Math.floor(Math.max(0, 1 - Math.abs(phase - 64) / 40) * 36);

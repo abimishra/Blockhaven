@@ -10,12 +10,12 @@ import { createCreatures } from './creatures.js';
 import { createBlockAtlas } from './textures.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
-import { terrainColumn, nearbyRuins, ruinSite } from './terrain.js';
+import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
 import { EditHistory } from './edit-history.js';
 import { createAtmosphere, sampleDay, DAY_LENGTH } from './atmosphere.js';
 import { createGameAudio } from './audio.js';
-import { discoverRuin } from './discoveries.js';
+import { discoverRuin, discoverVillage } from './discoveries.js';
 import { createLocalId } from './local-id.js';
 import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
@@ -126,7 +126,7 @@ async function start() {
   let factories = createFactories(scene, world, world.playState.factories);
   let farming = createFarming(scene, world);
   history.blocksCell = (...args) => vehicles.blocksCell(...args);
-  let blueprintActive = false, blueprintCorners = [], blueprintClipboard = null, blueprintTurns = 0;
+  let blueprintActive = false, blueprintCorners = [], blueprintClipboard = null, blueprintTurns = 0, blueprintPreviewMode = 'select';
   const blueprintPreview = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x65e5ec, depthTest: false }));
   blueprintPreview.visible = false;
   scene.add(blueprintPreview);
@@ -135,10 +135,12 @@ async function start() {
     return hit && hit.cell.map((v, i) => v + hit.normal[i]);
   }
   function selectBlueprintCorner() {
+    if (!playing || !blueprintActive) return;
     const hit = findTarget();
     if (!hit) { toast('Aim at a nearby block corner.'); return; }
     if (blueprintCorners.length === 2) blueprintCorners = [];
     blueprintCorners.push([...hit.cell]);
+    blueprintPreviewMode = 'select';
     const bounds = blueprintCorners.length === 2 && selectionBounds(...blueprintCorners);
     $('blueprint-status').textContent = bounds?.error || `Corners: ${blueprintCorners.map(c => c.join('/')).join(' → ')}${bounds?.size ? ` · ${bounds.size.join(' × ')} cells` : ' · Select the second corner'}.`;
   }
@@ -154,10 +156,12 @@ async function start() {
     const result = copyBlueprint(world, ...blueprintCorners);
     if (result.error) { $('blueprint-status').textContent = result.error; return; }
     blueprintClipboard = result; blueprintTurns = 0;
+    blueprintPreviewMode = 'paste';
     $('blueprint-status').textContent = `Copied ${result.cells.length} blocks. Aim at a clear destination; cyan box previews placement. Clipboard lasts this session.`;
   });
   $('blueprint-rotate').addEventListener('click', () => {
     blueprintTurns = (blueprintTurns + 1) % 4;
+    if (blueprintClipboard) blueprintPreviewMode = 'paste';
     $('blueprint-status').textContent = `Rotation ${blueprintTurns * 90}°. Supports, signs and door pairs rotate with the blocks.`;
   });
   $('blueprint-paste').addEventListener('click', () => {
@@ -536,13 +540,14 @@ async function start() {
     openUtilityDialog('journal-dialog', () => {
       const discoveries = world.playState.discoveries;
       $('discovery-count').textContent = `${discoveries.length} landmark${discoveries.length === 1 ? '' : 's'} discovered`;
-      const next = world.terrain >= 2 && nearbyRuins(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id));
+      const next = world.terrain >= 3 ? nearbyVillages(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id))
+        : world.terrain >= 2 && nearbyRuins(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id));
       $('journal-hint').textContent = world.terrain < 2
         ? 'This world keeps its original terrain. Choose New world in the menu to find ruins.'
         : next ? `Exploration hint: ${next.name} near X ${next.x}, Z ${next.z}. Approach the structure to discover it.`
           : 'You found all the nearby landmarks. Explore farther for more.';
       $('journal-list').replaceChildren(...discoveries.slice(-50).reverse().map(id => {
-        const [rx, rz] = id.split(',').map(Number), site = ruinSite(world.seed, rx, rz);
+        const [rx, rz] = id.replace(/^v:/, '').split(',').map(Number), site = id.startsWith('v:') ? villageSite(world.seed, rx, rz) : ruinSite(world.seed, rx, rz);
         const item = document.createElement('li');
         item.textContent = `${site.name} - ${site.biome} - ${site.x} / ${site.y} / ${site.z}`;
         return item;
@@ -687,6 +692,12 @@ async function start() {
     if (inventory.isOpen()) return;
     if (event.code === 'Escape' && playing) { pause(); return; }
     if (!playing) return;
+    if (event.code === 'KeyG') { event.preventDefault(); if (!event.repeat) $('blueprint-toggle').click(); return; }
+    if (blueprintActive && ['KeyC', 'KeyR', 'KeyV', 'KeyX'].includes(event.code)) {
+      event.preventDefault();
+      if (!event.repeat) $({ KeyC: 'blueprint-copy', KeyR: 'blueprint-rotate', KeyV: 'blueprint-paste', KeyX: 'blueprint-corner' }[event.code]).click();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && ['KeyZ', 'KeyY'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
@@ -1146,7 +1157,7 @@ async function start() {
       blueprintPreview.visible = false;
       if (blueprintActive) {
         const origin = blueprintOrigin();
-        const bounds = blueprintClipboard && origin ? { min: origin, size: blueprintPlacement(blueprintClipboard, origin, blueprintTurns).size }
+        const bounds = blueprintPreviewMode === 'paste' && blueprintClipboard && origin ? { min: origin, size: blueprintPlacement(blueprintClipboard, origin, blueprintTurns).size }
           : blueprintCorners.length === 2 ? selectionBounds(...blueprintCorners) : null;
         if (bounds && !bounds.error) {
           blueprintPreview.visible = true;
@@ -1162,7 +1173,7 @@ async function start() {
       }
       if (now - hudTick > 150) {
         $('coordinates').textContent = `${Math.floor(player.x)} / ${Math.floor(player.y)} / ${Math.floor(player.z)}`;
-        $('biome-name').textContent = world.endless ? terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z)).biome : 'Original island';
+        $('biome-name').textContent = world.endless ? terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).biome : 'Original island';
         if (world.endless) {
           sea.position.set(player.x, 4.65, player.z);
           clouds.position.set(Math.floor(player.x / 96) * 96, 0, Math.floor(player.z / 96) * 96);
@@ -1181,6 +1192,8 @@ async function start() {
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
         const discovered = discoverRuin(world, player);
         if (discovered) { markDirty(); toast(`Discovered: ${discovered.name}. Added to your journal!`); audio.play('friend'); }
+        const village = discoverVillage(world, player);
+        if (village) { markDirty(); toast(`Discovered editable village: ${village.name}. Added to journal!`); audio.play('friend'); }
         $('journal-toggle').textContent = `Journal (${world.playState.discoveries.length})`;
         hudTick = now;
       }

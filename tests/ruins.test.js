@@ -21,7 +21,7 @@ test('revision-one endless worlds keep byte-identical terrain and never acquire 
 });
 
 test('new ruins have distinct biome styles, continuous floors at signed chunk edges, and a safe spawn', () => {
-  const styles = new Map(), world = new World(12345, { endless: true });
+  const styles = new Map(), world = new World(12345, { endless: true, terrain: 2 });
   let crossesEdge = false;
   for (let rx = -5; rx <= 5 && styles.size < 4; rx++) for (let rz = -5; rz <= 5; rz++) {
     const site = ruinSite(world.seed, rx, rz);
@@ -52,7 +52,7 @@ test('new ruins have distinct biome styles, continuous floors at signed chunk ed
 });
 
 test('mined ruins and signed discoveries survive eviction, save and independent worlds', () => {
-  const world = new World(12345, { endless: true }), site = ruinSite(world.seed, -2, -3);
+  const world = new World(12345, { endless: true, terrain: 2 }), site = ruinSite(world.seed, -2, -3);
   assert.equal(discoverRuin(world, { x: site.x, y: 44, z: site.z }), null);
   assert.equal(discoverRuin(world, { x: site.x + 100, y: site.y + 1, z: site.z }), null);
   assert.deepEqual(discoverRuin(world, { x: site.x + 0.5, y: site.y + 1, z: site.z + 0.5 }), site);

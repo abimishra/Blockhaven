@@ -1,9 +1,10 @@
 import { collides } from './world.js';
 
 export class EditHistory {
-  constructor(world, limit = 100) {
+  constructor(world, limit = 100, blocksCell = () => false) {
     this.world = world;
     this.limit = limit;
+    this.blocksCell = blocksCell;
     this.undoStack = [];
     this.redoStack = [];
   }
@@ -22,6 +23,7 @@ export class EditHistory {
     const changes = source.at(-1);
     if (!changes) return { error: `Nothing to ${side === 'before' ? 'undo' : 'redo'} yet.` };
     const expected = side === 'before' ? 'after' : 'before';
+    if (changes.some(change => this.blocksCell(...change.cell, change[side]))) return { error: 'Move the vehicle before restoring blocks here.' };
     if (changes.some(change => this.world.get(...change.cell) !== change[expected] ||
       this.world.getSignText(...change.cell) !== change[`${expected}Text`])) return { error: 'Those blocks have changed. This action cannot be restored safely.' };
     const { result } = this.world.captureEdit(() => {

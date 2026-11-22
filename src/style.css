@@ -84,3 +84,6 @@ body.touch #joystick,body.touch .touch-actions{bottom:205px}
 .slot small{max-width:49px;line-height:1.05;font-size:8px}
 @media(max-width:700px){body.touch #joystick,body.touch .touch-actions{bottom:180px}.builder-toolbar{gap:6px}.builder-toolbar button{padding:8px 10px}.slot small{max-width:34px;font-size:7px}.builder-toolbar #active-block{max-width:120px}.touch-hint{white-space:normal;min-width:321px}}
 @media(max-height:650px){body.touch #joystick,body.touch .touch-actions{bottom:160px}.desktop-hint{font-size:8px;letter-spacing:0}}
+#blueprint-panel { position: absolute; top: 115px; left: 12px; right: 12px; max-width: 520px; padding: 12px; background: #233a37ee; border-radius: 12px; pointer-events: auto; }
+#blueprint-panel button { min-height: 44px; margin: 3px; }
+.utility-bar { flex-wrap: wrap; }

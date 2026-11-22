@@ -24,7 +24,12 @@
       <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small></div>
       <div id="creature-label" role="status"></div>
-      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Rovers</button><button id="factory-toggle">Factories</button></div>
+      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Rovers</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints</button></div>
+      <section id="blueprint-panel" hidden aria-label="Blueprint tools">
+        <p id="blueprint-status" role="status">Aim at two block corners. Maximum 4096 cells / 32 per side. Clipboard lasts this session only.</p>
+        <button id="blueprint-corner">Select aimed corner</button><button id="blueprint-copy">Copy selection</button>
+        <button id="blueprint-rotate">Rotate 90°</button><button id="blueprint-paste">Paste at preview</button><button id="blueprint-close">Finish</button>
+      </section>
       <div id="look-zone" aria-label="Drag to look around"></div>
       <div id="joystick" aria-label="Drag to move"><div id="stick"></div></div>
       <div class="touch-actions">

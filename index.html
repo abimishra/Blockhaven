@@ -137,6 +137,16 @@
       <p>Harvests are saved collection tallies; creative building stays unlimited. Mining clears growth. Block Undo restores seedlings, not growth or harvested collections.</p>
       <button id="farm-close">Back to world</button>
     </dialog>
+    <dialog id="blast-dialog" class="play-dialog" aria-labelledby="blast-title">
+      <h2 id="blast-title">Activate Blast Crate?</h2>
+      <p>Radius: exactly 2 blocks (a 33-cell sphere), plus paired doors and objects supported by removed blocks. Maximum 256 changed cells. Protected foundation stays untouched.</p>
+      <p>Blast Crates (Creative tools) never trigger by themselves. Aim at one and tap Preview blast (or E); orange boxes outline every cell that would be removed. Mining a crate normally removes only the crate.</p>
+      <p id="blast-preview"></p>
+      <p>No damage to you, friends or vehicles. No chain reactions or automatic triggers. One Undo restores all removed blocks and sign text; it does not recover factory cargo/progress or crop growth. Harvest and factory collection tallies are unchanged.</p>
+      <label><input id="blast-confirm" type="checkbox" /> I want to remove these nearby blocks.</label>
+      <p id="blast-message" role="status"></p>
+      <button id="blast-activate" disabled>Confirm small terrain blast</button><button id="blast-close">Cancel · keep my blocks</button>
+    </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>
     <script type="module" src="/src/main.js"></script>

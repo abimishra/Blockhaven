@@ -162,6 +162,12 @@ export class World {
     const id = this.get(x, y, z);
     if (!id) return { error: 'Aim at a nearby block first.' };
     if (y === 0) return { error: 'The foundation of the island cannot be mined.' };
+    const cells = this.removalCells(x, y, z);
+    for (const cell of cells) this.set(...cell, 0);
+    return { cells };
+  }
+  removalCells(x, y, z) {
+    if (!this.inBounds(x, y, z) || y === 0 || !this.get(x, y, z)) return [];
     const cells = [[x, y, z]], seen = new Set([`${x},${y},${z}`]);
     const include = (a, b, c) => {
       const key = `${a},${b},${c}`;
@@ -179,8 +185,7 @@ export class World {
         if (support && support[0] === -dx && support[1] === -dz) include(a + dx, b, c + dz);
       }
     }
-    for (const cell of cells) this.set(...cell, 0);
-    return { cells };
+    return cells;
   }
   surface(x, z) {
     for (let y = HEIGHT - 1; y >= 0; y--) if (this.get(x, y, z)) return y;

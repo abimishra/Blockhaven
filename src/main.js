@@ -22,6 +22,8 @@ import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } fr
 import { createFarming } from './farming.js';
 import { CROPS, CROP_STAGES, cropStage } from './farming-state.js';
 import { VEHICLE_TYPES } from './vehicle-state.js';
+import { planBlast, activateBlast } from './blast.js';
+import { createBlastEffect } from './blast-effect.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -103,6 +105,8 @@ async function start() {
   renderer.setClearColor(0xa6cbd0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
+  const blastEffect = createBlastEffect(scene);
+  let blastSoundPending = false;
   scene.fog = new THREE.Fog(0xa6cbd0, 38, 100);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 125);
   camera.rotation.order = 'YXZ';
@@ -408,7 +412,7 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog']) if ($(id).open) $(id).close();
     inventory.close();
     playing = false;
     audio.suspend();
@@ -529,7 +533,7 @@ async function start() {
   }
   function openFriends() { openUtilityDialog('friends-dialog', () => { renderFriends(); $('friends-message').textContent = ''; }); }
   $('friends-toggle').addEventListener('click', openFriends);
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       playing = resumeAfterUtility; resumeAfterUtility = false;
@@ -629,6 +633,23 @@ async function start() {
   }
   $('factory-toggle').addEventListener('click', () => { factoryCell = null; openUtilityDialog('factory-dialog', renderFactory); });
   let farmCell = null;
+  let blastCell = null, blastPreviewCells = null;
+  $('blast-dialog').addEventListener('close', () => { blastEffect.hidePreview(); blastCell = blastPreviewCells = null; });
+  $('blast-confirm').addEventListener('change', () => { $('blast-activate').disabled = !$('blast-confirm').checked || !blastPreviewCells; });
+  $('blast-activate').addEventListener('click', () => {
+    if (!$('blast-dialog').open || !$('blast-confirm').checked || !blastCell || !blastPreviewCells) return;
+    const plan = planBlast(world, blastCell);
+    if (plan.error || JSON.stringify(plan.cells) !== JSON.stringify(blastPreviewCells)) {
+      $('blast-message').textContent = plan.error || 'The area has changed. Cancel and preview the blast again.';
+      $('blast-activate').disabled = true; return;
+    }
+    const result = history.run(() => activateBlast(world, blastCell));
+    if (result.error) { $('blast-message').textContent = result.error; return; }
+    rebuildCells(result.cells);
+    blastEffect.trigger(blastCell); blastSoundPending = true;
+    $('blast-dialog').close(); save();
+    toast(`Small terrain blast removed ${result.cells.length} cells. One Undo restores blocks and signs, not crop growth or factory cargo.`);
+  });
   function renderFarm() {
     const crop = farmCell && farming.inspect(...farmCell);
     $('farm-status').textContent = crop ? `${BLOCKS[world.get(...farmCell)].name}: ${CROP_STAGES[cropStage(crop)]} (stage ${cropStage(crop) + 1}/3, ${Math.floor(crop.growth / CROPS[crop.kind].seconds * 100)}% grown) · ${crop.watered ? 'watered' : 'needs water'}.` : 'Aim at a planted crop and tap Tend crop (or E).';
@@ -849,6 +870,18 @@ async function start() {
     if (drivingId) { exitRover(); return; }
     const hit = findTarget();
     const definition = hit && BLOCKS[world.get(...hit.cell)];
+    if (definition?.blast) {
+      blastCell = [...hit.cell];
+      openUtilityDialog('blast-dialog', () => {
+        const plan = planBlast(world, blastCell);
+        blastPreviewCells = plan.error ? null : plan.cells;
+        if (blastPreviewCells) blastEffect.showPreview(blastPreviewCells); else blastEffect.hidePreview();
+        $('blast-preview').textContent = plan.error || `${plan.direct} occupied cells in the radius; ${plan.cells.length} total cells including dependent objects will be removed. This includes the crate.`;
+        $('blast-message').textContent = '';
+        $('blast-confirm').checked = false; $('blast-activate').disabled = true;
+      });
+      return;
+    }
     if (definition?.crop) {
       farmCell = [...hit.cell];
       openUtilityDialog('farm-dialog', () => { renderFarm(); $('farm-message').textContent = ''; });
@@ -1003,6 +1036,7 @@ async function start() {
     vehicles.dispose();
     factories.dispose();
     farming.dispose();
+    blastEffect.reset(); blastSoundPending = false;
     world = restored.world; player = restored.player; builder = restored.builder;
     vehicles = createVehicles(scene, world, world.playState.vehicles);
     drivingId = world.playState.drivingId ?? null;
@@ -1132,6 +1166,8 @@ async function start() {
       creatureTime += dt;
       factories.update(dt);
       if (farming.update(dt)) markDirty();
+      blastEffect.update(dt);
+      if (blastSoundPending) { audio.play('blast'); blastSoundPending = false; }
       world.playState.time = (world.playState.time + dt) % DAY_LENGTH;
       markDirty();
       if (world.endless && Math.hypot(player.x - creatureAnchor.x, player.z - creatureAnchor.z) > 40) resetCreatures();
@@ -1184,9 +1220,10 @@ async function start() {
         const sign = target && BLOCKS[world.get(...target.cell)].sign;
         const machine = target && BLOCKS[world.get(...target.cell)].machine;
         const crop = target && BLOCKS[world.get(...target.cell)].crop;
+        const blast = target && BLOCKS[world.get(...target.cell)].blast;
         const car = !drivingId && vehicles.nearby(player);
-        $('use-door').hidden = !drivingId && !door && !gate && !sign && !machine && !car && !crop;
-        $('use-door').textContent = drivingId ? 'Exit rover' : crop ? 'Tend crop' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : 'Drive rover';
+        $('use-door').hidden = !drivingId && !door && !gate && !sign && !machine && !car && !crop && !blast;
+        $('use-door').textContent = drivingId ? 'Exit vehicle' : blast ? 'Preview blast' : crop ? 'Tend crop' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : 'Drive vehicle';
         const nearby = creatures.getNearby(player);
         $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}` : '';
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;

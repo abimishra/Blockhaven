@@ -1,9 +1,9 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 503 materials, objects and resources, copy and rotate
+endless terrain, build with 509 materials, objects and resources, copy and rotate
 structures, tend peaceful gardens, drive city rovers,
-create small resource factories, meet friendly wildlife,
+create resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
 building offline through peaceful days and starry nights.
 No accounts, analytics, external assets, or paid services. Not affiliated with
@@ -34,14 +34,14 @@ Opening the menu or inventory pauses movement and wildlife.
 
 - Explore streamed forest, meadow, desert and snowy mountain regions, with hills,
   beaches, trees and connected caves.
-- Build and mine freely with 503 inventory choices, eight quick slots, searchable
+- Build and mine freely with 509 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
   drive up to four saved rovers per world.
 - Copy and rotate structures with a bounded blueprint clipboard and atomic Undo.
 - Plant, water and harvest carrots, berries and corn; keep a saved harvest tally.
-- Connect generators, extractors, conveyors, processors and storage bins into
-  working, peaceful creative factories with three production recipes.
+- Connect generators, extractors, straight/corner/splitter conveyors, processors
+  and storage bins into working, peaceful factories with five production recipes.
 - Walk, run on keyboard, jump or fly with collision; use a visible first-person tool.
 - Undo and redo the latest 100 editing actions within the current session.
 - Meet eight original friendly species and keep up to three named companions per
@@ -219,7 +219,7 @@ The original palette remains available alongside the expanded catalog:
 | Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
 | Lighting | Torch |
 
-The expanded inventory has **503 selectable choices** across 25 categories.
+The expanded inventory has **509 selectable choices** across 25 categories.
 Hidden facing/open-state variants do not inflate that count. Search any of these
 names or category labels; color and material families below expand to each named
 variant:
@@ -240,8 +240,8 @@ variant:
 | Signs | 1 | Standing Sign |
 | Access | 2 | Wall Ladder, Garden Gate |
 | Vehicles | 1 | Rover Kit |
-| Factory | 5 | Generator, Extractor, Conveyor, Processor, Storage Bin |
-| Resources | 17 | Iron Ore, Rough Crystal, Copper Ore, Gold Ore, Coal Seam, Sulfur Ore, Tin Ore, Zinc Ore, Ruby Matrix, Sapphire Matrix, Jade, Citrine, Rose Quartz, Obsidian, Salt Crystal, Lapis, Malachite |
+| Factory | 7 | Generator, Extractor, Conveyor, Conveyor Corner, Conveyor Splitter, Processor, Storage Bin |
+| Resources | 21 | Iron Ore, Rough Crystal, Copper Ore, Gold Ore, Coal Seam, Sulfur Ore, Tin Ore, Zinc Ore, Ruby Matrix, Sapphire Matrix, Jade, Citrine, Rose Quartz, Obsidian, Salt Crystal, Lapis, Malachite, Factory Clay, Glazed Pottery, Raw Copper Ore, Copper Sheet |
 | Farming | 3 | Carrot Seedling, Berry Seedling, Corn Seedling |
 | Wood Shapes | 36 | Slab, Stairs and Fence in each of the 12 woods |
 | Stone Shapes | 32 | Slab and Column in each of the 16 new stones |
@@ -357,6 +357,8 @@ not a survival economy.
    | Iron Ore | Iron |
    | Stone | Brick |
    | Rough Crystal | Amethyst |
+   | Factory Clay | Glazed Pottery |
+   | Raw Copper Ore | Copper Sheet |
 
 6. Inspect any machine to read its power, facing, cargo and blocked-output status.
    Inspect the bin and choose **Collect stored resources** to add its contents to
@@ -372,8 +374,13 @@ resources save with the world and JSON backups. Opening menus or dialogs pauses
 production; there is **no offline/background production or time catch-up**.
 Mining a machine clears its contents and progress. Block Undo restores the
 machine structure, **not** its discarded production state; collect bins first.
-Pipes, tanks, vents and other industrial pieces are decorative unless explicitly
-one of the five functional machine types.
+**Conveyor corners and splitters:** place them facing your intended main output.
+The machine inspector reports input/output compass directions. A corner receives
+from its side port and turns cargo toward its front output. A splitter alternates
+between front and right outputs, skipping a blocked destination; if both routes
+are blocked it holds the item. Connect machines directly at the same height.
+These new belts share the same 256-machine limit and saved state.
+Pipes, tanks, vents and other industrial pieces remain decorative.
 
 ### Copy buildings with blueprints
 
@@ -583,7 +590,7 @@ music, voice chat or microphone use. All sounds work offline and pause with play
 Flight makes castles, treehouses, floating sculptures, glass domes and long
 bridges possible. Structures do not collapse: unsupported blocks stay in place.
 Most materials are visual building choices; functional factories and farming
-are described above, with three simple recipes rather than a full crafting tree.
+are described above, with five simple recipes rather than a full crafting tree.
 Build one floor or section at a time; the latest 100 edits can be undone during
 the current session. Blueprints copy/rotate structures; arbitrary area-fill is
 not implemented.

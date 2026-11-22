@@ -1,8 +1,9 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 500 materials, objects and resources, copy and rotate
-structures, drive city rovers, create small resource factories, meet friendly wildlife,
+endless terrain, build with 503 materials, objects and resources, copy and rotate
+structures, tend peaceful gardens, drive city rovers,
+create small resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
 building offline through peaceful days and starry nights.
 No accounts, analytics, external assets, or paid services. Not affiliated with
@@ -33,11 +34,12 @@ Opening the menu or inventory pauses movement and wildlife.
 
 - Explore streamed forest, meadow, desert and snowy mountain regions, with hills,
   beaches, trees and connected caves.
-- Build and mine freely with 500 inventory choices, eight quick slots, searchable
+- Build and mine freely with 503 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
   drive up to four saved rovers per world.
 - Copy and rotate structures with a bounded blueprint clipboard and atomic Undo.
+- Plant, water and harvest carrots, berries and corn; keep a saved harvest tally.
 - Connect generators, extractors, conveyors, processors and storage bins into
   working, peaceful creative factories with three production recipes.
 - Walk, run on keyboard, jump or fly with collision; use a visible first-person tool.
@@ -165,6 +167,8 @@ Keyboard shortcuts remain available with either layout.
 | View production collection | Factories button | Factories button |
 | Blueprint mode | Blueprints button | G |
 | Select / copy / rotate / paste blueprint | Blueprint panel buttons | X / C / R / V while blueprint mode is on |
+| Tend planted crops | Aim and choose Tend crop | E |
+| View harvest collection | Farming button | Farming button |
 | Creature companions | Friends button | P / Friends button |
 | Discovery journal | Journal button | J / Journal button |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
@@ -215,7 +219,7 @@ The original palette remains available alongside the expanded catalog:
 | Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
 | Lighting | Torch |
 
-The expanded inventory has **exactly 500 selectable choices** across 24 categories.
+The expanded inventory has **503 selectable choices** across 25 categories.
 Hidden facing/open-state variants do not inflate that count. Search any of these
 names or category labels; color and material families below expand to each named
 variant:
@@ -238,6 +242,7 @@ variant:
 | Vehicles | 1 | Rover Kit |
 | Factory | 5 | Generator, Extractor, Conveyor, Processor, Storage Bin |
 | Resources | 17 | Iron Ore, Rough Crystal, Copper Ore, Gold Ore, Coal Seam, Sulfur Ore, Tin Ore, Zinc Ore, Ruby Matrix, Sapphire Matrix, Jade, Citrine, Rose Quartz, Obsidian, Salt Crystal, Lapis, Malachite |
+| Farming | 3 | Carrot Seedling, Berry Seedling, Corn Seedling |
 | Wood Shapes | 36 | Slab, Stairs and Fence in each of the 12 woods |
 | Stone Shapes | 32 | Slab and Column in each of the 16 new stones |
 | Roofs | 20 | Roof Shingles and Roof Step in each of the 10 masonry colors |
@@ -388,8 +393,35 @@ one of the five functional machine types.
 
 A selection is limited to **4096 cells**, with no side longer than **32 blocks**.
 Doors, stairs, gates, machines and signs rotate with the structure. Copies of
-machines begin with fresh production state, not duplicated cargo. Clipboard contents are session-local, not a file export or OS clipboard.
+crops/machines begin with fresh growth/production state, not duplicated cargo or
+harvests. Clipboard contents are session-local, not a file export or OS clipboard.
 World backups still save the resulting pasted builds.
+
+### Grow a peaceful garden
+
+1. Find exposed Grass or Earth under open sky. Seedlings cannot be planted on
+   stone, a wooden floor or under a roof.
+2. Search Farming for **Carrot Seedling**, **Berry Seedling** or **Corn Seedling**,
+   then build a seedling on the soil.
+3. Aim at it and choose **Tend crop** (E), then **Water crop**. Water is free;
+   no bucket, crafting or survival inventory is needed.
+4. Return to play. Crops visibly show seedling, growing and ripe stages; the
+   crop dialog reports stage 1/3, 2/3 or 3/3. Growth requires clear sky above.
+   Opening menus/dialogs or closing the game pauses growth.
+5. When mature, choose **Harvest and replant**. Harvests are added to your saved
+   per-world tally. The plant resets automatically; water it again for another crop.
+6. Open **Farming** to see your harvest collection.
+
+| Crop | Watered play time | Yield per harvest |
+| --- | ---: | ---: |
+| Carrot | 30 seconds | 3 carrots |
+| Berry | 45 seconds | 5 berries |
+| Corn | 60 seconds | 2 corn cobs |
+
+There are at most **128 crops per world**. Crops do not wither, cause hunger or
+require tending while the game is closed. Mining a crop or its soil removes it.
+Undo restores the plant block, not its discarded watering/growth state. Harvest
+tallies survive saves/exports and are separate from block Undo.
 
 Old saved islands remain compatible: the original eight block IDs and terrain
 generation are unchanged. Expanded saves require this version or newer.
@@ -530,7 +562,7 @@ music, voice chat or microphone use. All sounds work offline and pause with play
 - Make a bridge deck from planks, then place fences along the sides. Adjacent
   fences connect automatically; put a working gate in the entrance.
 - Flower Meadow, Hedge and Leaves make gardens. These are decorative blocks,
-  not growing plants or crops.
+  not growing plants. The three Farming seedlings are the separately interactive crops.
 - Glass can make greenhouses and towers. Glass and Ice are solid: neither melts
   nor behaves as a fluid.
 
@@ -550,8 +582,8 @@ music, voice chat or microphone use. All sounds work offline and pause with play
 
 Flight makes castles, treehouses, floating sculptures, glass domes and long
 bridges possible. Structures do not collapse: unsupported blocks stay in place.
-Most materials are visual building choices; the five factory types described
-above are functional, with three simple recipes rather than a full crafting tree.
+Most materials are visual building choices; functional factories and farming
+are described above, with three simple recipes rather than a full crafting tree.
 Build one floor or section at a time; the latest 100 edits can be undone during
 the current session. Blueprints copy/rotate structures; arbitrary area-fill is
 not implemented.
@@ -639,13 +671,13 @@ depends on the iPad; real-device Safari testing remains recommended.
 
 This is a peaceful creative sandbox, not a full Minecraft replacement. There is
 no survival, health, hunger, combat, hostile spawning, explosions, general crafting,
-inventory scarcity, farming or breeding. There are no portals, alternate realms,
+inventory scarcity or breeding. There are no portals, alternate realms,
 flowing water/oceans in endless worlds, swimming, boats, NPC traffic or trading,
 redstone-style circuits, multiplayer, cloud sync, upper slabs, slab combining,
 blueprint file sharing or arbitrary area-fill tools.
 The original finite island's ocean is decorative and does not simulate water.
-Blocks do not fall, grow, melt or catch fire. Gems/metals are building materials,
-not resource progression; factories use a small explicit recipe list. Creature companions cannot be ridden or released yet.
+Blocks do not fall, melt or catch fire. Only the Farming seedlings grow; factories
+use a small explicit recipe list, not a full resource economy. Creature companions cannot be ridden or released yet.
 
 The world is much wider than the original island but still only 40 blocks high,
 with practical horizontal coordinate limits and a bounded nearby render distance.

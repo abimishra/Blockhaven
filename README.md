@@ -1,8 +1,8 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 509 materials, objects and resources, copy and rotate
-structures, tend peaceful gardens, drive city rovers,
+endless terrain, build with 511 materials, objects and resources, copy and rotate
+structures, tend peaceful gardens, drive three vehicle types,
 create resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
 building offline through peaceful days and starry nights.
@@ -34,10 +34,10 @@ Opening the menu or inventory pauses movement and wildlife.
 
 - Explore streamed forest, meadow, desert and snowy mountain regions, with hills,
   beaches, trees and connected caves.
-- Build and mine freely with 509 inventory choices, eight quick slots, searchable
+- Build and mine freely with 511 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
-  drive up to four saved rovers per world.
+  drive rovers, trail buggies and delivery trucks, with four vehicles per world.
 - Copy and rotate structures with a bounded blueprint clipboard and atomic Undo.
 - Plant, water and harvest carrots, berries and corn; keep a saved harvest tally.
 - Connect generators, extractors, straight/corner/splitter conveyors, processors
@@ -163,7 +163,7 @@ Keyboard shortcuts remain available with either layout.
 | Enter / exit nearby rover | Drive rover / Exit rover | E |
 | Drive / reverse / steer | Left thumbstick | W/S or up/down; A/D or left/right |
 | Brake while driving | Hold BRAKE | Hold Space |
-| Manage parked rovers | Rovers button | Rovers button |
+| Manage parked vehicles | Vehicles button | Vehicles button |
 | View production collection | Factories button | Factories button |
 | Blueprint mode | Blueprints button | G |
 | Select / copy / rotate / paste blueprint | Blueprint panel buttons | X / C / R / V while blueprint mode is on |
@@ -219,7 +219,7 @@ The original palette remains available alongside the expanded catalog:
 | Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
 | Lighting | Torch |
 
-The expanded inventory has **509 selectable choices** across 25 categories.
+The expanded inventory has **511 selectable choices** across 25 categories.
 Hidden facing/open-state variants do not inflate that count. Search any of these
 names or category labels; color and material families below expand to each named
 variant:
@@ -239,7 +239,7 @@ variant:
 | Furniture | 70 | Oak Table, Oak Chair, Camp Bed, Library Bookcase; Table, Chair and Bookcase in each of the 12 woods; Floor Cushion in each of the 16 colors; Writing Desk, Linen Sofa, Kitchen Cabinet, Ceramic Sink, Artist Easel, Standing Clock, Coat Rack, Shop Counter, Cooking Range, Courtyard Fountain, Display Pedestal, Shipping Crate, Loading Pallet, Workshop Bench |
 | Signs | 1 | Standing Sign |
 | Access | 2 | Wall Ladder, Garden Gate |
-| Vehicles | 1 | Rover Kit |
+| Vehicles | 3 | Rover Kit, Trail Buggy Kit, Delivery Truck Kit |
 | Factory | 7 | Generator, Extractor, Conveyor, Conveyor Corner, Conveyor Splitter, Processor, Storage Bin |
 | Resources | 21 | Iron Ore, Rough Crystal, Copper Ore, Gold Ore, Coal Seam, Sulfur Ore, Tin Ore, Zinc Ore, Ruby Matrix, Sapphire Matrix, Jade, Citrine, Rose Quartz, Obsidian, Salt Crystal, Lapis, Malachite, Factory Clay, Glazed Pottery, Raw Copper Ore, Copper Sheet |
 | Farming | 3 | Carrot Seedling, Berry Seedling, Corn Seedling |
@@ -312,7 +312,8 @@ their actual open/closed geometry for collision. A gate cannot close through you
 1. Make a flat road at least three blocks wide. For a flush road, mine the surface
    layer and replace it with road materials; laying full road blocks *above* the
    ground makes a one-block ledge. Add lane markings, sidewalks and street details.
-2. Select **Rover Kit** from Blocks. Aim at a clear road surface a few blocks away
+2. Select **Rover Kit**, **Trail Buggy Kit** or **Delivery Truck Kit** from Blocks.
+   Aim at a clear road surface a few blocks away
    and Build once. Leave about three blocks of width and three blocks of headroom.
 3. Walk within four blocks and tap **Drive rover**, or press **E**. Flight switches
    off while seated. The camera follows from behind.
@@ -320,8 +321,17 @@ their actual open/closed geometry for collision. A gate cannot close through you
    On desktop, use W/S and A/D, or the arrow keys. You need some speed to turn.
 5. Hold **BRAKE** or Space to stop. Tap **Exit rover** or press E to get out.
    If the exit is obstructed, move to a clearer area first.
-6. Open **Rovers** to find parked cars by coordinates. Walk within five blocks of
-   an empty rover to remove it. There are four rover slots per world.
+6. Open **Vehicles** to find parked vehicles by coordinates. Walk within five blocks
+   of an empty vehicle to remove it. There are four shared vehicle slots per world.
+
+| Vehicle | Maximum forward speed | Character |
+| --- | ---: | --- |
+| Rover | 7 blocks/second | Balanced everyday road vehicle |
+| Trail Buggy | 9 blocks/second | Smaller footprint, quicker steering |
+| Delivery Truck | 5 blocks/second | Longer/wider footprint, slower acceleration and turning |
+
+Make truck garages and bends wider than buggy routes. A truck's cargo body is
+visual; it does not carry factory resources or passengers.
 
 Rovers respect terrain, walls and each other; shallow steps are possible but
 full-block walls are not ramps. Do not expect race-car physics or NPC traffic.

@@ -21,6 +21,7 @@ import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
 import { createFarming } from './farming.js';
 import { CROPS, CROP_STAGES, cropStage } from './farming-state.js';
+import { VEHICLE_TYPES } from './vehicle-state.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -577,10 +578,11 @@ async function start() {
   }
   function renderGarage() {
     const records = vehicles.snapshot();
-    $('garage-count').textContent = `${records.length} / 4 rovers in this world`;
+    $('garage-count').textContent = `${records.length} / 4 vehicles in this world`;
     $('garage-list').replaceChildren(...records.map((record, index) => {
       const card = document.createElement('li'), label = document.createElement('p');
-      label.textContent = `Rover ${index + 1} - ${Math.floor(record.x)} / ${Math.floor(record.y)} / ${Math.floor(record.z)}`;
+      const spec = VEHICLE_TYPES[record.type];
+      label.textContent = `${spec.name} ${index + 1} · ${spec.speed} blocks/s · ${(spec.halfWidth * 2).toFixed(2)} × ${(spec.halfLength * 2).toFixed(2)} footprint · ${Math.floor(record.x)} / ${Math.floor(record.y)} / ${Math.floor(record.z)}`;
       const remove = document.createElement('button');
       remove.textContent = 'Remove parked rover';
       remove.disabled = record.id === drivingId || Math.hypot(record.x - player.x, record.y - player.y, record.z - player.z) > 5;
@@ -591,7 +593,7 @@ async function start() {
       });
       card.append(label, remove); return card;
     }));
-    $('garage-message').textContent = 'Stand within five blocks of an empty rover to remove it. Rover actions do not use block Undo.';
+    $('garage-message').textContent = 'W/S or joystick up/down drives; A/D or joystick left/right steers. Hold Space/BRAKE; E or context button enters/exits. Half-block curbs are climbable; full-block walls are not. Wide roads suit trucks; buggy is narrow and quick. No fuel, damage or passengers. Stand within five blocks to remove a parked vehicle. Fleet actions do not use block Undo.';
   }
   $('garage-toggle').addEventListener('click', () => openUtilityDialog('garage-dialog', renderGarage));
   let factoryCell = null;
@@ -796,9 +798,10 @@ async function start() {
       if (!world.inBounds(...cell)) { toast('You reached the build-height or coordinate limit.'); return; }
       const orientation = ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4;
       if (BLOCKS[selected].spawnVehicle) {
-        const result = vehicles.spawn(cell[0] + 0.5, cell[1] + 0.01, cell[2] + 0.5, player.yaw, createLocalId(), player);
+        const type = BLOCKS[selected].spawnVehicle === true ? 'rover' : BLOCKS[selected].spawnVehicle;
+        const result = vehicles.spawn(cell[0] + 0.5, cell[1] + 0.01, cell[2] + 0.5, player.yaw, createLocalId(), player, type);
         if (result.error) { toast(result.error); return; }
-        snapshotVehicles(); markDirty(); toast('Rover ready! Walk near it, then tap Drive rover or press E.');
+        snapshotVehicles(); markDirty(); toast(`${VEHICLE_TYPES[type].name} ready! Walk near it, then tap Drive vehicle or press E.`);
         return;
       }
       if (vehicles.blocksCell(...cell, orientBlock(selected, orientation)) || selected === DOOR && vehicles.blocksCell(cell[0], cell[1] + 1, cell[2], selected)) {

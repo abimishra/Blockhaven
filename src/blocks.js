@@ -406,3 +406,5 @@ export function machinePorts(id) {
     inputs: (d.machine === 'corner' ? [[1, 0]] : [[0, 1]]).map(rotate),
   };
 }
+export const BUGGY_KIT = add('Trail Buggy Kit', '#78b59b', 'Vehicles', 'machine', { spawnVehicle: 'buggy', solid: false });
+export const TRUCK_KIT = add('Delivery Truck Kit', '#c6a164', 'Vehicles', 'crate', { spawnVehicle: 'truck', solid: false });

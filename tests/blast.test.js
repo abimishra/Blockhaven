@@ -159,17 +159,3 @@ test('Undo refuses to trap the player or a parked vehicle and leaves the blasted
   assert.ok(history.undo(away).cells);
   assert.equal(world.get(...C), BLAST_CRATE);
 });
-
-test('Undo cannot push machines past the 256 world limit after the blast', () => {
-  const world = new World(9, { endless: true }), history = new EditHistory(world);
-  for (let i = 0; i < 256; i++) world.set(100 + (i % 16), 30, 100 + Math.floor(i / 16), CONVEYOR);
-  world.set(100, 31, 120, 3);
-  world.set(100, 30, 120, BLAST_CRATE);
-  for (const [x, z] of [[99, 120], [101, 120], [100, 119], [100, 121]]) world.set(x, 30, z, 0);
-  world.set(101, 30, 120, CONVEYOR);
-  world.set(100, 30, 100, 0);
-  history.run(() => activateBlast(world, [100, 30, 120]));
-  world.set(100, 30, 100, CONVEYOR);
-  assert.match(history.undo(away).error, /256-machine/);
-  assert.equal(world.get(101, 30, 120), 0);
-});

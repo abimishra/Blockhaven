@@ -157,3 +157,14 @@ test('animals step over half blocks and recover when a build encloses them', () 
   assert.ok(Math.abs(animalSupport(world, moved.x, moved.z, ANIMAL_SPECIES.puffwool.radius) - moved.y) < 1e-9);
   animals.dispose();
 });
+
+test('the context button handles nothing nearby and prefers explicit targets over animals', async () => {
+  const { contextAction } = await import('../src/context-action.js');
+  assert.equal(contextAction({}), null);
+  assert.equal(contextAction({ drivingId: null, ridingId: null, door: null, gate: undefined, horse: false, car: null, farmAnimal: null }), null);
+  assert.equal(contextAction({ farmAnimal: { isPet: false, name: 'Puffwool' } }), 'Feed animal');
+  assert.equal(contextAction({ farmAnimal: { isPet: true, name: 'Puff' } }), 'Visit Puff');
+  assert.equal(contextAction({ horse: { name: 'Clover' }, car: {}, farmAnimal: { isPet: true, name: 'Clover' } }), 'Ride Clover');
+  assert.equal(contextAction({ door: { open: true }, horse: { name: 'Clover' } }), 'Close door');
+  assert.equal(contextAction({ ridingId: 'h', door: { open: false } }), 'Dismount');
+});

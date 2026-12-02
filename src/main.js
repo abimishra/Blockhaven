@@ -9,6 +9,7 @@ import { createHeldTool } from './held-tool.js';
 import { createCreatures } from './creatures.js';
 import { createAnimals } from './animals.js';
 import { findDismount } from './riding.js';
+import { contextAction } from './context-action.js';
 import { HORSE, PET_LIMIT, ANIMAL_SPECIES } from './animal-state.js';
 import { createBlockAtlas } from './textures.js';
 import { createInventory } from './inventory.js';
@@ -1363,8 +1364,9 @@ async function start() {
         const horse = !drivingId && !ridingId && animals.nearbyHorse(player);
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
-        $('use-door').hidden = !drivingId && !ridingId && !door && !gate && !sign && !machine && !car && !crop && !blast && !horse && !farmAnimal;
-        $('use-door').textContent = drivingId ? 'Exit vehicle' : ridingId ? 'Dismount' : blast ? 'Preview blast' : crop ? 'Tend crop' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : horse ? `Ride ${horse.name}` : car ? 'Drive vehicle' : farmAnimal.isPet ? `Visit ${farmAnimal.name}` : 'Feed animal';
+        const action = contextAction({ drivingId, ridingId, blast, crop, machine, sign, gate, door, horse, car, farmAnimal });
+        $('use-door').hidden = !action;
+        if (action) $('use-door').textContent = action;
         const nearby = creatures.getNearby(player);
         $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}`
           : farmAnimal ? `${farmAnimal.name}${farmAnimal.isPet ? ` (${farmAnimal.species}, ${farmAnimal.mode})` : ''} · ${farmAnimal.trait}` : '';

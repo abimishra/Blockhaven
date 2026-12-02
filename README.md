@@ -124,8 +124,8 @@ offline installation.
 
 ## Install on iPad (no App Store)
 
-1. Open your HTTPS deployment in Safari. Hosting has not been enabled yet.
-   The source repository is private; see deployment options below.
+1. Open <https://abimishra.github.io/Blockhaven/> (or your own HTTPS
+   deployment) in Safari.
 2. Tap Share → Add to Home Screen, then Add. If prompted, keep Open as Web App on.
 3. Launch from the home screen **while still online**. Wait for **Ready offline**.
 4. Enter the world. You can now turn off Wi-Fi and play.
@@ -718,22 +718,18 @@ not implemented.
 
 Repository: <https://github.com/abimishra/Blockhaven>
 
-The repository is **private**. Automated tests/builds run for pull requests and
-pushes to `main`, but publishing is **disabled by default**. No game files are
-sent to another host by this workflow.
+The repository is **public** and the game is published with GitHub Pages at
+<https://abimishra.github.io/Blockhaven/>. Open it in Safari and choose
+Share → Add to Home Screen to install it for offline play. Automated
+tests/builds run for pull requests and pushes to `main`; publishing is enabled
+with these settings:
 
-To opt into GitHub Pages later:
+1. **Settings → Pages → Build and deployment → Source** is **GitHub Actions**.
+2. **Settings → Secrets and variables → Actions → Variables** has
+   `ENABLE_PAGES` set to `true`.
+3. Pushing to `main` (or Actions → Deploy Blockhaven → Run workflow) publishes.
 
-1. Confirm your GitHub plan supports Pages from private repositories.
-2. In **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**.
-3. In **Settings → Secrets and variables → Actions → Variables**, add
-   `ENABLE_PAGES` with value `true`.
-4. Push to `main`, or use Actions → Deploy Blockhaven → Run workflow.
-
-The resulting address is normally <https://abimishra.github.io/Blockhaven/>.
-A private source repository does **not** make a Pages website private: on
-ordinary personal plans the published site is accessible to anyone with its URL.
-Leave `ENABLE_PAGES` unset until you are ready to publish. A different HTTPS
+Remove `ENABLE_PAGES` to stop publishing new versions. A different HTTPS
 host or trusted local HTTPS server can also serve the `dist` folder; choose
 that separately. No hosting credentials belong in the repository.
 

@@ -1,3 +1,5 @@
+import { createLocalId } from './local-id.js';
+
 const DATABASE = 'blockhaven-world-library';
 const STORES = ['worlds', 'metadata'];
 const ACTIVE = 'activeId';
@@ -118,7 +120,7 @@ export async function openWorldLibrary({ indexedDB = globalThis.indexedDB } = {}
   }
 
   function insert(context, name, snapshot) {
-    const record = { id: globalThis.crypto.randomUUID(), name, snapshot, updatedAt: Date.now() };
+    const record = { id: createLocalId(), name, snapshot, updatedAt: Date.now() };
     context.worlds.add(record);
     context.metadata.put(record.id, ACTIVE);
     context.done(record);
@@ -148,6 +150,29 @@ export async function openWorldLibrary({ indexedDB = globalThis.indexedDB } = {}
       validSnapshot(snapshot);
       return transact('readwrite', (context) => {
         readActive(context, () => insert(context, name, snapshot));
+      });
+    },
+    async backup() {
+      return transact('readonly', context => {
+        readActive(context, active => {
+          context.read(context.worlds.getAll(), records => {
+            records.forEach(record => validRecord(record));
+            context.done({ activeId: active?.id ?? null, worlds: records });
+          });
+        });
+      });
+    },
+    async importMany(entries) {
+      if (!Array.isArray(entries) || !entries.length || entries.length > 1000) throw new Error('A backup must contain 1–1000 worlds.');
+      const records = entries.map(entry => ({
+        id: createLocalId(), name: validName(entry.name), snapshot: validSnapshot(entry.snapshot), updatedAt: Date.now(),
+      }));
+      return transact('readwrite', context => {
+        readActive(context, () => {
+          records.forEach(record => context.worlds.add(record));
+          context.metadata.put(records[0].id, ACTIVE);
+          context.done(records);
+        });
       });
     },
     async save(id, snapshot) {

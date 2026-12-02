@@ -4,6 +4,9 @@ import path from 'node:path';
 
 export default defineConfig({
   base: './',
+  preview: {
+    allowedHosts: process.env.BLOCKHAVEN_LAN_HOST ? [process.env.BLOCKHAVEN_LAN_HOST.toLowerCase()] : [],
+  },
   plugins: [{
     name: 'offline-shell',
     async closeBundle() {

@@ -10,7 +10,7 @@ import { createCreatures } from './creatures.js';
 import { createAnimals } from './animals.js';
 import { findDismount } from './riding.js';
 import { contextAction } from './context-action.js';
-import { HORSE, PET_LIMIT, ANIMAL_SPECIES } from './animal-state.js';
+import { HORSE, PET_LIMIT, ANIMAL_SPECIES, PRODUCE } from './animal-state.js';
 import { createBlockAtlas } from './textures.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
@@ -24,7 +24,7 @@ import { createLocalId } from './local-id.js';
 import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
 import { createFarming } from './farming.js';
-import { CROPS, CROP_STAGES, cropStage } from './farming-state.js';
+import { CROPS, CROP_STAGES, cropStage, WATER_RADIUS } from './farming-state.js';
 import { VEHICLE_TYPES } from './vehicle-state.js';
 import { planBlast, activateBlast } from './blast.js';
 import { createBlastEffect } from './blast-effect.js';
@@ -620,6 +620,14 @@ async function start() {
     event.preventDefault();
     petAction(animals.befriend(player, $('animal-name').value), pet => `${pet.name} munched the treat and is now your friend!${ANIMAL_SPECIES[pet.species].rideable ? ' Stand beside it and tap Ride horse (E).' : ''}`);
   });
+  function collectProduce() {
+    const result = animals.collectProduce(player);
+    if (result.error) { toast(result.error); return; }
+    const added = farming.addProduce(result.kind, result.amount);
+    if (added.error) { toast(added.error); return; }
+    heldTool.swing(); audio.play('friend'); snapshotAnimals(); markDirty();
+    toast(`${result.name} shared ${result.amount} ${PRODUCE[result.kind].name}! See them at a Farm Stand.`);
+  }
   function mountHorse(horse) {
     const result = animals.mount(horse.id);
     if (result.error) { toast(result.error); return; }
@@ -757,12 +765,23 @@ async function start() {
   });
   function renderFarm() {
     const crop = farmCell && farming.inspect(...farmCell);
-    $('farm-status').textContent = crop ? `${BLOCKS[world.get(...farmCell)].name}: ${CROP_STAGES[cropStage(crop)]} (stage ${cropStage(crop) + 1}/3, ${Math.floor(crop.growth / CROPS[crop.kind].seconds * 100)}% grown) · ${crop.watered ? 'watered' : 'needs water'}.` : 'Aim at a planted crop and tap Tend crop (or E).';
+    $('farm-status').textContent = crop ? `${BLOCKS[world.get(...farmCell)].name}: ${CROP_STAGES[cropStage(crop)]} (stage ${cropStage(crop) + 1}/3, ${Math.floor(crop.growth / CROPS[crop.kind].seconds * 100)}% grown) · ${crop.watered ? 'watered' : 'needs water'}.`
+      : farmStand ? 'Farm Stand: everything this world has grown and gathered.' : 'Aim at a planted crop and tap Tend crop (or E).';
+    $('farm-water').hidden = $('farm-harvest').hidden = !crop;
+    $('farm-produce').textContent = `Saved farm produce: ${world.playState.farming.produce.map(([kind, count]) => `${PRODUCE[kind].name} ${count}`).join(' / ') || 'none yet'}.`;
+    $('farm-can').textContent = `Watering Can: water all crops within ${WATER_RADIUS} blocks${crop ? ' of this one' : ' of you'}`;
     $('farm-water').disabled = !crop || crop.watered;
     $('farm-harvest').disabled = !crop || crop.growth < CROPS[crop.kind].seconds;
     $('farm-collection').textContent = `Saved harvests: ${world.playState.farming.collected.map(([kind, count]) => `${CROPS[kind].harvest} ${count}`).join(' / ') || 'none yet'}.`;
   }
-  $('farm-toggle').addEventListener('click', () => { farmCell = null; openUtilityDialog('farm-dialog', renderFarm); });
+  let farmStand = false;
+  $('farm-toggle').addEventListener('click', () => { farmCell = null; farmStand = false; openUtilityDialog('farm-dialog', () => { renderFarm(); $('farm-message').textContent = ''; }); });
+  $('farm-can').addEventListener('click', () => {
+    const result = farmCell ? farming.waterArea(...farmCell) : farming.waterArea(player.x, player.y, player.z);
+    $('farm-message').textContent = result.error || result.message;
+    if (!result.error) { farming.refresh(); markDirty(); save(); }
+    renderFarm();
+  });
   for (const action of ['water', 'harvest']) $(`farm-${action}`).addEventListener('click', () => {
     if (!farmCell) return;
     const result = farming[action](...farmCell);
@@ -991,8 +1010,19 @@ async function start() {
       });
       return;
     }
+    if (definition?.farmStand) {
+      farmCell = null; farmStand = true;
+      openUtilityDialog('farm-dialog', () => { renderFarm(); $('farm-message').textContent = ''; });
+      return;
+    }
+    if (definition?.trough) {
+      const result = animals.feedAtTrough(...hit.cell);
+      toast(result.error || result.message);
+      if (!result.error) { heldTool.swing(); audio.play('friend'); snapshotAnimals(); markDirty(); }
+      return;
+    }
     if (definition?.crop) {
-      farmCell = [...hit.cell];
+      farmCell = [...hit.cell]; farmStand = false;
       openUtilityDialog('farm-dialog', () => { renderFarm(); $('farm-message').textContent = ''; });
       return;
     }
@@ -1011,6 +1041,7 @@ async function start() {
     }
     const gate = hit && gateInfo(world.get(...hit.cell));
     if (!definition?.door && !gate) {
+      if (animals.readyProduce(player)) { collectProduce(); return; }
       const horse = animals.nearbyHorse(player);
       if (horse) { mountHorse(horse); return; }
       const car = vehicles.nearby(player);
@@ -1361,10 +1392,14 @@ async function start() {
         const machine = target && BLOCKS[world.get(...target.cell)].machine;
         const crop = target && BLOCKS[world.get(...target.cell)].crop;
         const blast = target && BLOCKS[world.get(...target.cell)].blast;
+        const trough = target && BLOCKS[world.get(...target.cell)].trough;
+        const stand = target && BLOCKS[world.get(...target.cell)].farmStand;
+        const produce = !drivingId && !ridingId && !door && !gate && animals.readyProduce(player);
         const horse = !drivingId && !ridingId && animals.nearbyHorse(player);
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
-        const action = contextAction({ drivingId, ridingId, blast, crop, machine, sign, gate, door, horse, car, farmAnimal });
+        const action = contextAction({ drivingId, ridingId, blast, stand, trough, crop, machine, sign, gate, door,
+          produce: produce && PRODUCE[produce.produce].name, horse, car, farmAnimal });
         $('use-door').hidden = !action;
         if (action) $('use-door').textContent = action;
         const nearby = creatures.getNearby(player);

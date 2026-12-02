@@ -412,3 +412,24 @@ export const SHALLOW_WATER = add('Wetland Water', '#64a8ae', 'Nature', 'water', 
 export const REEDS = add('Wetland Reeds', '#b7b970', 'Nature', 'grassTop', { solid: false, floorSupport: true,
   parts: [box(0.28, 0, 0.38, 0.34, 0.8, 0.44), box(0.56, 0, 0.6, 0.62, 0.95, 0.66), box(0.68, 0, 0.3, 0.74, 0.65, 0.36)] });
 export const BLAST_CRATE = add('Blast Crate', '#ca9165', 'Creative tools', 'blastCrate', { blast: true });
+
+// Farm pack: appended after Blast Crate so every earlier ID keeps its meaning.
+export const TILLED_EARTH = add('Tilled Earth', '#7b5a3d', 'Farming', 'tilled');
+export const SPRINKLER = add('Garden Sprinkler', '#7fb7c4', 'Farming', 'metal', { sprinkler: true, floorSupport: true, parts: [
+  box(0.3, 0, 0.3, 0.7, 0.12, 0.7), box(0.44, 0.12, 0.44, 0.56, 0.5, 0.56), box(0.2, 0.5, 0.44, 0.8, 0.58, 0.56), box(0.44, 0.5, 0.2, 0.56, 0.58, 0.8),
+] });
+export const FEEDING_TROUGH = add('Feeding Trough', '#a98257', 'Farming', 'planks', { trough: true, floorSupport: true, parts: [
+  box(0, 0, 0.15, 1, 0.1, 0.85), box(0, 0.1, 0.15, 1, 0.5, 0.25), box(0, 0.1, 0.75, 1, 0.5, 0.85), box(0, 0.1, 0.25, 0.08, 0.5, 0.75),
+  box(0.92, 0.1, 0.25, 1, 0.5, 0.75), box(0.08, 0.1, 0.25, 0.92, 0.3, 0.75),
+] });
+export const FARM_STAND = add('Farm Stand', '#c79a5b', 'Farming', 'planks', { farmStand: true, floorSupport: true, parts: [
+  box(0.05, 0, 0.1, 0.95, 0.7, 0.9), box(0, 0.7, 0.05, 1, 0.8, 0.95), box(0.05, 0.8, 0.8, 0.15, 1, 0.9), box(0.85, 0.8, 0.8, 0.95, 1, 0.9),
+  box(0.05, 0.95, 0.78, 0.95, 1, 0.92),
+] });
+export const BARN_WALL = add('Barn Wall', '#a5483c', 'Farming', 'planks');
+export const BARN_TRIM = add('Barn Trim', '#ece3cf', 'Farming', 'planks');
+export const BARN_ROOF = stairs('Barn Roof', '#6d4b3f', 'Farming', 'tiles');
+export const BARN_GATE = object('Barn Gate', '#a5483c', 'Farming', 'gate');
+export const isFarmSoil = id => id === 1 || id === 2 || id === TILLED_EARTH;
+// Glass windows and panes (not ice) let light reach greenhouse crops.
+export const isGreenhouseGlass = id => Boolean(BLOCKS[id]?.transparent && BLOCKS[id].texture === 'glass');

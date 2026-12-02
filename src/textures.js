@@ -81,6 +81,10 @@ export function createBlockAtlas() {
           : x >= 7 && x <= 8 && y >= 4 || y >= 2 && y <= 7 && Math.abs(x - 7.5) <= y - 1;
         if (marked) color.set(kind.includes('Lane') ? '#efd075' : '#e8e4d7');
       }
+      else if (kind === 'tilled') {
+        if (y % 4 === 0) shade *= 0.62;
+        else if (y % 4 === 1) shade *= 1.12;
+      }
       else if (kind === 'torch') {
         color.set('#92633d');
         if (x % 5 === 0) shade *= 0.7;

@@ -16,7 +16,7 @@ function flatWorld() {
     for (let y = 0; y <= 5; y++) world.blocks[indexOf(x, y, z)] = y === 5 ? 1 : 2;
   return world;
 }
-const pet = (extra = {}) => ({ id: 'breezemane:6@0,0', species: 'breezemane', name: 'Clover', mode: 'follow', x: 32.5, y: 6, z: 32.5, yaw: 0, ...extra });
+const pet = (extra = {}) => ({ id: 'breezemane:6@0,0', species: 'breezemane', name: 'Clover', mode: 'follow', x: 32.5, y: 6, z: 32.5, yaw: 0, produce: 0, ...extra });
 
 test('pet names are sanitized and bounded', () => {
   assert.equal(cleanPetName('  Sunny \u0007 Hoof\n '), 'Sunny Hoof');
@@ -167,4 +167,49 @@ test('the context button handles nothing nearby and prefers explicit targets ove
   assert.equal(contextAction({ horse: { name: 'Clover' }, car: {}, farmAnimal: { isPet: true, name: 'Clover' } }), 'Ride Clover');
   assert.equal(contextAction({ door: { open: true }, horse: { name: 'Clover' } }), 'Close door');
   assert.equal(contextAction({ ridingId: 'h', door: { open: false } }), 'Dismount');
+  assert.equal(contextAction({ produce: 'Speckled Eggs', horse: { name: 'Clover' } }), 'Collect Speckled Eggs');
+  assert.equal(contextAction({ trough: true, crop: true }), 'Feed at trough');
+});
+
+test('befriended farm animals share produce during play and troughs speed it up', async () => {
+  const { PRODUCE } = await import('../src/animal-state.js');
+  const { FEEDING_TROUGH } = await import('../src/blocks.js');
+  const world = flatWorld(), animals = createAnimals(world, { x: 32.5, z: 32.5 });
+  const hen = animals.wild().find(w => w.key === 'clucklet');
+  const id = animals.befriend(hen, 'Pip').pet.id;
+  animals.setMode(id, 'stay');
+  const near = animals.get(id);
+  assert.ok(animals.collectProduce(near).error, 'nothing ready yet');
+  world.set(Math.floor(near.x) + 2, 6, Math.floor(near.z), FEEDING_TROUGH);
+  const fed = animals.feedAtTrough(Math.floor(near.x) + 2, 6, Math.floor(near.z));
+  assert.deepEqual(fed.fed, ['Pip']);
+  assert.equal(animals.get(id).produce, 30);
+  for (let t = 0; t < 140; t++) animals.update(0.1, t / 10, null);
+  assert.ok(!animals.readyProduce(animals.get(id)), "not ready after 44 seconds");
+  for (let t = 140; t < 160; t++) animals.update(0.1, t / 10, null);
+  assert.ok(animals.readyProduce(animals.get(id)));
+  assert.deepEqual(animals.collectProduce(animals.get(id)), { kind: 'egg', amount: PRODUCE.egg.yield, name: 'Pip' });
+  assert.equal(animals.get(id).produce, 0);
+  assert.throws(() => restorePets([pet({ produce: 999 })]), /farm animal/);
+  assert.equal(restorePets([pet({ produce: undefined })])[0].produce, 0);
+  animals.dispose();
+});
+
+test('a staying animal near a trough stays inside its fenced pen with a closed gate', async () => {
+  const { FENCE, GATE, FEEDING_TROUGH } = await import('../src/blocks.js');
+  const world = flatWorld(), animals = createAnimals(world, { x: 32.5, z: 32.5 });
+  const sheep = animals.wild().find(w => w.key === 'puffwool');
+  const id = animals.befriend(sheep, 'Fluff').pet.id;
+  const cx = Math.floor(sheep.x), cz = Math.floor(sheep.z);
+  for (let d = -3; d <= 3; d++) for (const [x, z] of [[cx + d, cz - 3], [cx + d, cz + 3], [cx - 3, cz + d], [cx + 3, cz + d]]) world.set(x, 6, z, FENCE);
+  world.set(cx + 3, 6, cz, GATE + 2);
+  world.set(cx - 2, 6, cz - 2, FEEDING_TROUGH);
+  animals.setMode(id, 'stay');
+  for (let t = 0; t < 600; t++) {
+    animals.update(0.1, t / 10, { x: cx + 20, y: 6, z: cz });
+    const p = animals.get(id);
+    assert.ok(Math.abs(p.x - cx - 0.5) < 3 && Math.abs(p.z - cz - 0.5) < 3, `inside the pen at ${p.x}, ${p.z}`);
+    assert.ok(Math.abs(p.y - 6) < 1e-9, 'never stands on fences or the trough');
+  }
+  animals.dispose();
 });

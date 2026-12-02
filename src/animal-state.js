@@ -9,6 +9,13 @@ export const ANIMAL_SPECIES = Object.freeze({
   snufflet: { name: 'Snufflet', trait: 'Round little snuffler — roots for acorns', speed: 0.9, radius: 0.35, height: 0.8 },
   breezemane: { name: 'Breezemane', trait: 'Breezy runner — loves a gentle gallop with a friend', speed: 1, radius: 0.5, height: 1.9, rideable: true },
 });
+// Befriended animals offer one bundle at a time after this much active play.
+export const PRODUCE = Object.freeze({
+  wool: { name: 'Puff Wool', species: 'puffwool', seconds: 90, yield: 1 },
+  egg: { name: 'Speckled Eggs', species: 'clucklet', seconds: 45, yield: 2 },
+  milk: { name: 'Dapple Milk', species: 'dapplemoo', seconds: 60, yield: 1 },
+});
+export const produceFor = species => Object.entries(PRODUCE).find(([, p]) => p.species === species)?.[0] ?? null;
 export const HORSE = Object.freeze({
   halfWidth: 0.42, halfLength: 0.82, height: 2.6, rider: 1.05,
   gallop: 8, reverse: 2, acceleration: 6, steering: 2.4,
@@ -33,8 +40,10 @@ export function restorePets(records = [], world) {
         ![record.x, record.y, record.z, record.yaw].every(Number.isFinite) ||
         Math.abs(record.x) >= 1e6 || Math.abs(record.z) >= 1e6 || record.y < 1 || record.y > 44 || Math.abs(record.yaw) > 1e6 ||
         world && !world.inBounds(Math.floor(record.x), 1, Math.floor(record.z))) throw new Error('The world contains an invalid farm animal.');
+    const kind = produceFor(record.species), produce = record.produce ?? 0;
+    if (!Number.isFinite(produce) || produce < 0 || produce > (kind ? PRODUCE[kind].seconds : 0)) throw new Error('The world contains an invalid farm animal.');
     ids.add(record.id);
-    return { id: record.id, species: record.species, name: record.name, mode: record.mode, x: record.x, y: record.y, z: record.z, yaw: record.yaw };
+    return { id: record.id, species: record.species, name: record.name, mode: record.mode, x: record.x, y: record.y, z: record.z, yaw: record.yaw, produce };
   });
 }
 

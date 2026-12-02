@@ -25,7 +25,7 @@
       <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small></div>
       <div id="creature-label" role="status"></div>
-      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Vehicles</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints (G)</button><button id="farm-toggle">Farming</button><button id="animals-toggle">Animals (0/6)</button></div>
+      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Vehicles</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints (G)</button><button id="farm-toggle">Farming</button><button id="animals-toggle">Animals (0/6)</button><button id="stickers-toggle">Stickers (0/21)</button></div>
       <section id="blueprint-panel" hidden aria-label="Blueprint tools">
         <p>Maximum 4096 selected cells / 32 per side. Clipboard is session-local, never the system clipboard. G toggles this safe selection mode; mine/build cannot change blocks while selecting.</p>
         <p id="blueprint-status" role="status">Aim at two block corners, then copy and aim at a clear paste origin.</p>
@@ -41,7 +41,7 @@
       <footer class="bottom-bar">
         <div class="builder-toolbar"><button id="inventory-toggle">▦ Blocks</button><span id="active-block">Grass</span><button id="flight-toggle" aria-pressed="false">Fly: off</button></div>
         <div id="hotbar" role="toolbar" aria-label="Building blocks"></div>
-        <div class="desktop-hint">WASD <span>move / drive / swim</span> &nbsp; B <span>blocks</span> &nbsp; F <span>fly</span> &nbsp; E <span>use / drive / ride / exit</span> &nbsp; H <span>animals</span> &nbsp; HOLD ↑ / ↓ <span>up / down in flight</span></div>
+        <div class="desktop-hint">WASD <span>move / drive / swim</span> &nbsp; B <span>blocks</span> &nbsp; F <span>fly</span> &nbsp; E <span>use / drive / ride / exit</span> &nbsp; H <span>animals</span> &nbsp; Q <span>stickers</span> &nbsp; HOLD ↑ / ↓ <span>up / down in flight</span></div>
         <div class="touch-hint">Thumbstick to move · Drag right to look · Tap − to mine or + to build</div>
       </footer>
     </div>
@@ -49,7 +49,7 @@
       <div class="menu-card">
         <div class="eyebrow"><span class="live-dot"></span> A LITTLE SPACE TO MAKE YOUR OWN</div>
         <h1>Block<span>haven</span><sup>✦</sup></h1>
-        <p class="intro">No quests. No rush. Just you,<br />an endless world, and endless possibilities.</p>
+        <p class="intro">No rush. No pressure. Just you,<br />an endless world, and endless possibilities.</p>
         <div class="feature-row"><span>EXPLORE</span><i>·</i><span>BUILD</span><i>·</i><span>MEET THE WILDLIFE</span></div>
         <button id="play" class="primary">Enter your world <span>↗</span></button>
         <p id="controls-note" class="controls-note">Made for touch. No keyboard needed. Tap once to mine or build.</p>
@@ -163,6 +163,13 @@
       <p id="blast-message" role="status"></p>
       <button id="blast-activate" disabled>Confirm small terrain blast</button><button id="blast-close" autofocus>Cancel · keep my blocks</button>
     </dialog>
+    <dialog id="stickers-dialog" class="play-dialog" aria-labelledby="stickers-title">
+      <h2 id="stickers-title">Sticker book</h2>
+      <p id="stickers-count"></p>
+      <ul id="sticker-grid"></ul>
+      <button id="stickers-close">Back to world</button>
+    </dialog>
+    <div id="sticker-pop" role="status" aria-live="polite" hidden><div id="sticker-pop-art"></div><strong id="sticker-pop-title"></strong><small>New sticker in your book!</small></div>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>
     <script type="module" src="/src/main.js"></script>

@@ -30,6 +30,31 @@ creatures, sounds and game code are original to this project.
 There is no losing, fall damage, combat, limited inventory or time pressure.
 Opening the menu or inventory pauses movement and wildlife.
 
+## Learn with the guide
+
+The first time anyone plays on a device, a smiling sprout guide appears with a
+big speech bubble. It teaches one thing at a time with very short sentences and
+a bouncing arrow on the real button: look, walk, jump, mine, build, choose a
+block, then fly up and down. It waits until you really do each thing, never says
+"wrong", and has no timers. Each finished lesson earns a star, a little confetti
+burst and a cheer (with a gentle tune if Sound is on).
+
+- **Skip** closes the guide at any time. Pausing the game pauses the guide.
+- **Lessons:** tap **?** at the top while playing, or **Lessons: learn to play**
+  in the menu. Pick Moving, Building, Flying, Animals & riding, Farming,
+  Boats & swimming, Blueprints, Factories, Vehicles or Quests & stickers.
+  Each lesson has 3–4 steps. Finished lessons show a check mark.
+- **Read aloud:** the guide speaks each step using the device's built-in voice
+  (works offline on iPad Safari). Tap **Hear again** to repeat. Turn the voice
+  on or off with **Voice** in the bubble or the Lessons list. If the device has
+  no voice, the words simply stay on screen.
+- Words match your controls: touch steps point at on-screen buttons; keyboard
+  steps name the keys (Controls in the menu switches between them).
+
+The guide only remembers, on this device, that it has been shown, which lessons
+are finished and the voice choice. It is not part of world saves or exports.
+Clearing the browser's site data shows the first-time guide again.
+
 ## What you can do
 
 - Explore streamed forest, meadow, desert, snowy mountains, wetlands and mesas,
@@ -192,6 +217,7 @@ Keyboard shortcuts remain available with either layout.
 | Sticker book | Stickers button | Q / Stickers button |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
+| Lessons | ? button / Lessons in the menu | ? button / Lessons in the menu |
 | Run | — | Shift |
 | Swim up / sink | Hold ↑ / let go | Hold Space or ↑ / let go |
 | Climb out of water | Push the thumbstick toward the bank | W toward the bank |
@@ -867,6 +893,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/main.js`: Three.js chunk meshes, fixed-step physics, controls, saving and offline status.
 - `src/creatures.js`: original friendly wildlife, local steering and nearby trait labels.
 - `src/animals.js`, `src/animal-state.js`, `src/riding.js`: farm animals, produce, pens, validated pet saves and horse riding.
+- `src/tutorial.js`, `src/tutorial-ui.js`: lessons, device progress, the guide bubble, arrow, cheers and read-aloud.
 - `src/quests.js`, `src/game-events.js`: optional goals, sticker art and the play event bus.
 - `src/swimming.js`, `src/vehicles.js`: swimming and rowboats on still water.
 - `src/farming-state.js`, `src/farming.js`: crops, greenhouses, sprinklers, Watering Can and harvest/produce tallies.

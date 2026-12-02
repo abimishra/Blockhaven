@@ -99,3 +99,31 @@ body.touch #joystick,body.touch .touch-actions{bottom:205px}
 #sticker-pop.pop{animation:sticker-pop .6s cubic-bezier(.2,1.6,.4,1)}
 @keyframes sticker-pop{from{transform:translateX(-50%) scale(.3) rotate(-12deg);opacity:0}to{transform:translateX(-50%) scale(1) rotate(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){#sticker-pop.pop{animation:none}}
+#guide{position:fixed;left:50%;top:64px;transition:top .25s ease;transform:translateX(-50%);z-index:35;display:flex;align-items:center;gap:10px;width:min(94vw,600px);pointer-events:none;animation:guide-in .4s ease-out}
+#guide[hidden]{display:none}
+.guide-face{flex:none;width:104px;height:104px;animation:guide-bob 2.4s ease-in-out infinite}.guide-face svg{width:100%;height:100%}
+.guide-bubble{position:relative;flex:1;background:#fffaf0;color:#24352d;border:3px solid #f0a94a;border-radius:22px;padding:12px 16px;box-shadow:0 8px 24px #0004}
+.guide-bubble::before{content:'';position:absolute;left:-14px;top:40%;border:10px solid transparent;border-right:14px solid #f0a94a;border-left:0}
+#guide .guide-text{margin:0;font-size:clamp(22px,3.4vw,30px);font-weight:800;line-height:1.25;letter-spacing:.2px}
+#guide.cheer .guide-text{color:#c8524a}#guide.cheer .guide-face{animation:guide-hop .5s ease-in-out 3}
+.guide-dots{display:flex;gap:6px;margin:8px 0 2px}.guide-dots i{width:14px;height:14px;border-radius:50%;background:#e2d9c4}.guide-dots i.done{background:#7bbf63}.guide-dots i.now{background:#f0a94a;transform:scale(1.2)}
+#guide .guide-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#guide .guide-actions button{pointer-events:auto;min-width:44px;min-height:48px;padding:8px 14px;border-radius:12px;font-size:15px;font-weight:700;background:#2f5e4c;color:#fffaf0;border:none}
+#guide [data-guide="skip"]{background:#8a6f55}
+#guide-arrow{position:fixed;z-index:36;width:52px;height:60px;pointer-events:none;animation:guide-point .8s ease-in-out infinite alternate}#guide-arrow[hidden]{display:none}#guide-arrow svg{width:100%;height:100%}
+#guide-arrow.below{transform:rotate(180deg);animation-name:guide-point-up}
+.guide-target{outline:4px solid #ffd56b!important;outline-offset:4px;animation:guide-glow 1s ease-in-out infinite alternate}
+#guide-confetti{position:fixed;left:50%;top:30%;z-index:37;pointer-events:none}#guide-confetti i{position:absolute;width:12px;height:12px;border-radius:3px;animation:guide-confetti 1.4s ease-out forwards}
+@keyframes guide-in{from{opacity:0;transform:translateX(-50%) translateY(-16px)}}
+@keyframes guide-bob{50%{transform:translateY(-6px) rotate(-3deg)}}
+@keyframes guide-hop{50%{transform:translateY(-18px) scale(1.06)}}
+@keyframes guide-point{to{translate:0 12px}}@keyframes guide-point-up{to{translate:0 -12px}}
+@keyframes guide-glow{to{outline-color:#ee7f9c}}
+@keyframes guide-confetti{from{transform:translate(0,0) rotate(0);opacity:1}to{transform:translate(var(--x),calc(var(--y) + 160px)) rotate(540deg);opacity:0}}
+@media(max-width:700px){#guide{gap:6px}.guide-face{width:76px;height:76px}#guide .guide-text{font-size:21px}}
+@media(prefers-reduced-motion:reduce){#guide,.guide-face,#guide-arrow,.guide-target,#guide-confetti i{animation:none}}
+body.tutorial-on #toast{top:auto;bottom:calc(50% + 70px)}
+#lesson-list{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+#lesson-list button{width:100%;min-height:64px;display:flex;align-items:center;gap:8px;text-align:left;font-size:16px;font-weight:700;border-radius:14px;margin:0}
+#lesson-list svg{width:40px;height:40px;flex:none}#lesson-list .check{margin-left:auto;color:#ffd56b;font-size:22px}
+#learn-toggle{font-size:18px}
+#lessons-open{display:block;margin:12px 0 0;font-size:15px;font-weight:700;min-height:48px}

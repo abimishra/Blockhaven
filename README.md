@@ -6,9 +6,8 @@ structures, tend peaceful gardens, drive three vehicle types,
 create resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
 building offline through peaceful days and starry nights.
-No accounts, analytics, external assets, or paid services. Not affiliated with
-Minecraft or Mojang; this is a standalone creative sandbox, not feature parity
-with Minecraft (no survival, crafting, or multiplayer).
+No accounts, analytics, external assets, or paid services. All names, artwork,
+creatures, sounds and game code are original to this project.
 
 ## First five minutes
 
@@ -84,8 +83,8 @@ Blockhaven uses port **4186**, and Block Builder uses **8765**. They start at lo
 and restart after a process exits. The desktop **Play Block Games.command** opens
 both games. The Mac must remain awake, logged in and on the same Wi-Fi as the iPad.
 
-Use <http://abis-macbook-pro.local:4186/> for Blockhaven and
-<http://abis-macbook-pro.local:8765/> for Block Builder. These Bonjour names avoid
+Use `http://<your-mac-name>.local:4186/` for Blockhaven and
+`http://<your-mac-name>.local:8765/` for Block Builder. These Bonjour names avoid
 changing numeric Wi-Fi addresses, provided your network supports local hostname
 discovery. Guest Wi-Fi, client isolation or a VPN can block access. A router DHCP
 reservation is an alternative; it requires configuring your router.
@@ -736,11 +735,11 @@ depends on the iPad; real-device Safari testing remains recommended.
 
 ## What is not in the game yet
 
-This is a peaceful creative sandbox, not a full Minecraft replacement. There is
+This is a small, peaceful creative sandbox. There is
 no survival, health, hunger, combat, hostile spawning, general crafting,
 inventory scarcity or breeding. There are no portals, alternate realms,
 flowing water/oceans in endless worlds, swimming, boats, NPC traffic or trading,
-redstone-style circuits, multiplayer, cloud sync, upper slabs, slab combining,
+logic circuits, multiplayer, cloud sync, upper slabs, slab combining,
 blueprint file sharing or arbitrary area-fill tools.
 The original finite island's ocean is decorative and does not simulate water.
 Blocks do not fall, melt or catch fire. Only the Farming seedlings grow; factories
@@ -752,3 +751,11 @@ The world is much wider than the original island but still only 40 blocks high,
 with practical horizontal coordinate limits and a bounded nearby render distance.
 The browser can evict local storage, so exported backups remain essential.
 Physical iPad Safari performance and sound should be checked on the target device.
+
+## License
+
+Copyright (c) 2026 abimishra. All rights reserved. This game and its code,
+artwork, names and documentation are proprietary; no permission is granted to
+copy, modify, host or redistribute them. See [LICENSE](LICENSE). Bundled
+open-source components keep their own licenses; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

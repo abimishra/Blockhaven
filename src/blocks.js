@@ -377,3 +377,32 @@ for (const [kind, name, color, parts] of [
   ['berry', 'Berry Seedling', '#bc587f', [box(0.3, 0, 0.3, 0.7, 0.28, 0.7), box(0.2, 0.12, 0.2, 0.4, 0.35, 0.4)]],
   ['corn', 'Corn Seedling', '#e4c45c', [box(0.45, 0, 0.45, 0.55, 0.4, 0.55), box(0.18, 0.16, 0.43, 0.82, 0.24, 0.57)]],
 ]) CROP_SEEDS[kind] = add(name, color, 'Farming', 'grassTop', { crop: kind, floorSupport: true, solid: false, parts });
+
+FORMS.cornerBelt = [...FORMS.conveyor, box(0.7, 0.42, 0.35, 1, 0.47, 0.65, { emissive: true })];
+FORMS.splitBelt = [...FORMS.conveyor, box(0.5, 0.42, 0.45, 0.92, 0.47, 0.55, { emissive: true }),
+  box(0.72, 0.42, 0.35, 0.82, 0.47, 0.65, { emissive: true }), box(0.82, 0.42, 0.4, 0.95, 0.47, 0.6, { emissive: true })];
+export const CONVEYOR_CORNER = object('Conveyor Corner', '#608a94', 'Factory', 'cornerBelt', { machine: 'corner' }, 'arrow');
+export const CONVEYOR_SPLITTER = object('Conveyor Splitter', '#b69659', 'Factory', 'splitBelt', { machine: 'splitter' }, 'arrow');
+FACTORY_RESOURCES.clay = add('Factory Clay', '#c58d70', 'Resources', 'noise');
+FACTORY_RESOURCES.pottery = add('Glazed Pottery', '#7eacb9', 'Resources', 'tiles');
+FACTORY_RESOURCES.copperOre = add('Raw Copper Ore', '#bb8868', 'Resources', 'ore');
+FACTORY_RESOURCES.copperPlate = add('Copper Sheet', '#bc785b', 'Resources', 'metal');
+export const FACTORY_RECIPES = [
+  [FACTORY_RESOURCES.ironOre, FACTORY_RESOURCES.iron],
+  [FACTORY_RESOURCES.stone, FACTORY_RESOURCES.brick],
+  [FACTORY_RESOURCES.roughCrystal, FACTORY_RESOURCES.amethyst],
+  [FACTORY_RESOURCES.clay, FACTORY_RESOURCES.pottery],
+  [FACTORY_RESOURCES.copperOre, FACTORY_RESOURCES.copperPlate],
+];
+export function machinePorts(id) {
+  const d = BLOCKS[id];
+  if (!d?.machine) return null;
+  const rotate = ([x, z]) => {
+    for (let i = 0; i < d.orientation; i++) [x, z] = [z, -x];
+    return [x, z];
+  };
+  return {
+    outputs: (d.machine === 'splitter' ? [[0, -1], [1, 0]] : [[0, -1]]).map(rotate),
+    inputs: (d.machine === 'corner' ? [[1, 0]] : [[0, 1]]).map(rotate),
+  };
+}

@@ -32,8 +32,10 @@ export function restoreFactories(data = { machines: [], collected: [] }, world) 
     cells.add(key);
     if (record.cargo !== null && (!record.cargo || !allowed.has(record.cargo.id) ||
         !Number.isFinite(record.cargo.age) || record.cargo.age < 0 || record.cargo.age > 1)) throw new Error('The world contains invalid factory cargo.');
+    const turn = record.turn ?? 0;
+    if (!Number.isInteger(turn) || turn < 0 || turn > 1) throw new Error('The world contains an invalid splitter route.');
     return {
-      x: record.x, y: record.y, z: record.z, progress: record.progress, ready: record.ready,
+      x: record.x, y: record.y, z: record.z, progress: record.progress, ready: record.ready, turn,
       resource: record.resource, cargo: record.cargo ? { id: record.cargo.id, age: record.cargo.age } : null,
       stock: restoreStock(record.stock, BIN_CAPACITY),
     };

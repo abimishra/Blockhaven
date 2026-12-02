@@ -47,6 +47,8 @@ Opening the menu or inventory pauses movement and wildlife.
 - Undo and redo the latest 100 editing actions within the current session.
 - Meet eight original friendly species and keep up to three named companions per
   world, with follow/stay commands.
+- Feed and name up to six peaceful farm animals per world (Puffwool, Clucklet,
+  Dapplemoo, Snufflet and the rideable Breezemane) and ride a Breezemane.
 - Watch a saved day/night cycle or choose a time of day; optionally enable gentle
   original sounds.
 - Discover four biome-themed ruin styles in newly created worlds, keep a journal
@@ -122,8 +124,8 @@ offline installation.
 
 ## Install on iPad (no App Store)
 
-1. Open your HTTPS deployment in Safari. Hosting has not been enabled yet.
-   The source repository is private; see deployment options below.
+1. Open <https://abimishra.github.io/Blockhaven/> (or your own HTTPS
+   deployment) in Safari.
 2. Tap Share → Add to Home Screen, then Add. If prompted, keep Open as Web App on.
 3. Launch from the home screen **while still online**. Wait for **Ready offline**.
 4. Enter the world. You can now turn off Wi-Fi and play.
@@ -172,6 +174,11 @@ Keyboard shortcuts remain available with either layout.
 | View harvest collection | Farming button | Farming button |
 | Preview a Blast Crate | Aim and choose Preview blast | E, then confirm in the dialog |
 | Creature companions | Friends button | P / Friends button |
+| Farm animals | Animals button | H / Animals button |
+| Feed / visit a nearby farm animal | Feed animal / Visit … | E |
+| Mount / dismount a befriended Breezemane | Ride … / Dismount | E |
+| Gallop / turn while riding | Left thumbstick | W/S or up/down; A/D or left/right |
+| Stop the horse | Hold STOP | Hold Space |
 | Discovery journal | Journal button | J / Journal button |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
@@ -588,6 +595,37 @@ friends relocate to a safe spot near you when exploration streams a new region.
 They avoid solid blocks but are not sophisticated maze-solving pathfinders;
 leave wide doors and paths. There is no riding, breeding or release command yet.
 
+### Farm animals and riding
+
+Peaceful farm animals graze near where you start and near each newly explored
+area. They never damage blocks or you, and they never change the terrain.
+
+| Animal | Personality |
+| --- | --- |
+| Puffwool | A woolly cloud-grazer that nibbles clover and hums |
+| Clucklet | A speckled ground bird that pecks for seeds |
+| Dapplemoo | A gentle dappled grazer that moos softly |
+| Snufflet | A round little snuffler that roots for acorns |
+| Breezemane | A breezy runner you can ride |
+
+1. Walk close to a farm animal. The context button shows **Feed animal**.
+2. Tap it (or press **E**), or open **Animals** (**H**). Type a name (up to 32
+   letters) and choose **Feed a free treat and befriend**. Treats are free.
+3. Your new friend follows you. In **Animals**, rename it, choose **Stay here**
+   or **Follow me**, or **Let roam free** to make it wild again.
+4. Befriend a Breezemane, stand beside it and tap **Ride …** (or **E**).
+   Push the thumbstick up (or W) to gallop, left/right (A/D) to turn and hold
+   **STOP** (Space) to halt. It climbs half-block and one-block steps but stops
+   at taller walls. Tap **Dismount** (E) to hop off beside the horse.
+
+Limits: six farm friends per world, separate from the three creature companions.
+Riding has a gentle top speed, no flight, and no building or mining while
+mounted; Fly, Blueprints and Undo ask you to hop off first. If there is no
+clear spot to hop off, ride somewhere more open. Farm friends, their names,
+follow/stay choices, positions and whether you are riding save per world and
+travel in exports; older saves start with no farm friends. A distant staying
+friend waits at home and is not simulated. Wild farm animals are not saved.
+
 ## Day, night and sound
 
 A 20-minute cycle brings a moving sun, warm sunsets, moonlight and stars.
@@ -680,22 +718,18 @@ not implemented.
 
 Repository: <https://github.com/abimishra/Blockhaven>
 
-The repository is **private**. Automated tests/builds run for pull requests and
-pushes to `main`, but publishing is **disabled by default**. No game files are
-sent to another host by this workflow.
+The repository is **public** and the game is published with GitHub Pages at
+<https://abimishra.github.io/Blockhaven/>. Open it in Safari and choose
+Share → Add to Home Screen to install it for offline play. Automated
+tests/builds run for pull requests and pushes to `main`; publishing is enabled
+with these settings:
 
-To opt into GitHub Pages later:
+1. **Settings → Pages → Build and deployment → Source** is **GitHub Actions**.
+2. **Settings → Secrets and variables → Actions → Variables** has
+   `ENABLE_PAGES` set to `true`.
+3. Pushing to `main` (or Actions → Deploy Blockhaven → Run workflow) publishes.
 
-1. Confirm your GitHub plan supports Pages from private repositories.
-2. In **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**.
-3. In **Settings → Secrets and variables → Actions → Variables**, add
-   `ENABLE_PAGES` with value `true`.
-4. Push to `main`, or use Actions → Deploy Blockhaven → Run workflow.
-
-The resulting address is normally <https://abimishra.github.io/Blockhaven/>.
-A private source repository does **not** make a Pages website private: on
-ordinary personal plans the published site is accessible to anyone with its URL.
-Leave `ENABLE_PAGES` unset until you are ready to publish. A different HTTPS
+Remove `ENABLE_PAGES` to stop publishing new versions. A different HTTPS
 host or trusted local HTTPS server can also serve the `dist` folder; choose
 that separately. No hosting credentials belong in the repository.
 
@@ -725,6 +759,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/inventory.js`: searchable, categorized touch inventory.
 - `src/main.js`: Three.js chunk meshes, fixed-step physics, controls, saving and offline status.
 - `src/creatures.js`: original friendly wildlife, local steering and nearby trait labels.
+- `src/animals.js`, `src/animal-state.js`, `src/riding.js`: farm animals, validated pet saves and horse riding.
 - `src/held-tool.js`: first-person pickaxe, action swing and responsive overlay framing.
 - `vite.config.js`: generates the versioned, precached production service worker.
 - `scripts/icons.mjs`: generates original PNG home-screen icons without extra dependencies.
@@ -745,7 +780,8 @@ The original finite island's ocean is decorative and does not simulate water.
 Blocks do not fall, melt or catch fire. Only the Farming seedlings grow; factories
 use a small explicit recipe list, not a full resource economy. Blast Crates require
 deliberate confirmation and never chain-react. Creature companions cannot be
-ridden or released yet.
+ridden or released yet. Farm animals cannot breed, give produce, or be led
+on a rope, and only the Breezemane can be ridden.
 
 The world is much wider than the original island but still only 40 blocks high,
 with practical horizontal coordinate limits and a bounded nearby render distance.

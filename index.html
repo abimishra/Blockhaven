@@ -24,7 +24,7 @@
       <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small></div>
       <div id="creature-label" role="status"></div>
-      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Vehicles</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints (G)</button><button id="farm-toggle">Farming</button></div>
+      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Vehicles</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints (G)</button><button id="farm-toggle">Farming</button><button id="animals-toggle">Animals (0/6)</button></div>
       <section id="blueprint-panel" hidden aria-label="Blueprint tools">
         <p>Maximum 4096 selected cells / 32 per side. Clipboard is session-local, never the system clipboard. G toggles this safe selection mode; mine/build cannot change blocks while selecting.</p>
         <p id="blueprint-status" role="status">Aim at two block corners, then copy and aim at a clear paste origin.</p>
@@ -40,7 +40,7 @@
       <footer class="bottom-bar">
         <div class="builder-toolbar"><button id="inventory-toggle">▦ Blocks</button><span id="active-block">Grass</span><button id="flight-toggle" aria-pressed="false">Fly: off</button></div>
         <div id="hotbar" role="toolbar" aria-label="Building blocks"></div>
-        <div class="desktop-hint">WASD <span>move / drive</span> &nbsp; B <span>blocks</span> &nbsp; F <span>fly</span> &nbsp; E <span>use / drive / exit</span> &nbsp; HOLD ↑ / ↓ <span>up / down in flight</span></div>
+        <div class="desktop-hint">WASD <span>move / drive</span> &nbsp; B <span>blocks</span> &nbsp; F <span>fly</span> &nbsp; E <span>use / drive / ride / exit</span> &nbsp; H <span>animals</span> &nbsp; HOLD ↑ / ↓ <span>up / down in flight</span></div>
         <div class="touch-hint">Thumbstick to move · Drag right to look · Tap − to mine or + to build</div>
       </footer>
     </div>
@@ -98,6 +98,20 @@
       <ul id="friend-list"></ul>
       <p id="friends-message" role="status"></p>
       <button id="friends-close">Back to world</button>
+    </dialog>
+    <dialog id="animals-dialog" class="play-dialog" aria-labelledby="animals-title">
+      <h2 id="animals-title">Farm friends</h2>
+      <p id="animals-count"></p>
+      <p id="nearby-animal"></p>
+      <form id="feed-form">
+        <label for="animal-name">Name your farm friend</label>
+        <input id="animal-name" maxlength="32" required pattern=".*\S.*" autocomplete="off" />
+        <button id="feed-animal" type="submit">Feed a free treat and befriend</button>
+      </form>
+      <p>Friends follow you or stay put. Stand beside a befriended Breezemane and tap Ride (E). No saddles, food or hunger.</p>
+      <ul id="animal-list"></ul>
+      <p id="animals-message" role="status"></p>
+      <button id="animals-close">Back to world</button>
     </dialog>
     <dialog id="sign-dialog" class="play-dialog" aria-labelledby="sign-title">
       <h2 id="sign-title">Write on your sign</h2>

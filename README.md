@@ -39,6 +39,7 @@ Opening the menu or inventory pauses movement and wildlife.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
   drive rovers, trail buggies and delivery trucks, with four vehicles per world.
 - Swim and row a rowboat across still rivers and lakes in newly created worlds.
+- Collect 21 original stickers by trying gentle, optional goals.
 - Copy and rotate structures with a bounded blueprint clipboard and atomic Undo.
 - Plant, water and harvest carrots, berries and corn; keep a saved harvest tally.
   Till earth, water whole rows with the Watering Can, add sprinklers, glass
@@ -188,6 +189,7 @@ Keyboard shortcuts remain available with either layout.
 | Gallop / turn while riding | Left thumbstick | W/S or up/down; A/D or left/right |
 | Stop the horse | Hold STOP | Hold Space |
 | Discovery journal | Journal button | J / Journal button |
+| Sticker book | Stickers button | Q / Stickers button |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
 | Run | — | Shift |
@@ -695,6 +697,42 @@ follow/stay choices, positions and whether you are riding save per world and
 travel in exports; older saves start with no farm friends. A distant staying
 friend waits at home and is not simulated. Wild farm animals are not saved.
 
+## Stickers and gentle goals
+
+Tap **Stickers** (or press **Q**) to open the sticker book. It lists 21 small,
+optional goals. Each one is earned by really doing it while you play: a cheerful
+pop-up shows the new sticker and plays a little tune if sound is on. There are no
+timers, failures, penalties, points or money, and you never lose a sticker.
+Opening the book pauses play.
+
+| Sticker | How to earn it |
+| --- | --- |
+| First block | Build any block. |
+| Big builder | Build 50 blocks. |
+| Little digger | Mine a block. |
+| Sky flier | Turn on flying. |
+| Animal friend | Feed and name a farm animal. |
+| Creature pal | Befriend a wild creature. |
+| Horse rider | Ride a Breezemane. |
+| Egg basket | Collect eggs from a Clucklet. |
+| Little sailor | Row a boat. |
+| Splash! | Go for a swim. |
+| Gardener | Plant a seedling. |
+| Harvest time | Harvest a ripe crop. |
+| Splish splash | Use the Watering Can. |
+| Rain maker | Let a sprinkler water crops. |
+| Glass garden | Grow a crop under glass. |
+| Village visitor | Find a village. |
+| Explorer | Discover a ruin. |
+| Copy cat | Copy a build with Blueprints. |
+| Factory helper | Collect from a storage bin. |
+| Road trip | Drive a rover. |
+| Sign writer | Write on a sign. |
+
+Stickers are saved per world and travel in exports. Older worlds start with an
+empty book; earlier play before this update does not count. Each sticker is an
+original drawing made from simple shapes in the game code.
+
 ## Day, night and sound
 
 A 20-minute cycle brings a moving sun, warm sunsets, moonlight and stars.
@@ -829,6 +867,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/main.js`: Three.js chunk meshes, fixed-step physics, controls, saving and offline status.
 - `src/creatures.js`: original friendly wildlife, local steering and nearby trait labels.
 - `src/animals.js`, `src/animal-state.js`, `src/riding.js`: farm animals, produce, pens, validated pet saves and horse riding.
+- `src/quests.js`, `src/game-events.js`: optional goals, sticker art and the play event bus.
 - `src/swimming.js`, `src/vehicles.js`: swimming and rowboats on still water.
 - `src/farming-state.js`, `src/farming.js`: crops, greenhouses, sprinklers, Watering Can and harvest/produce tallies.
 - `src/held-tool.js`: first-person pickaxe, action swing and responsive overlay framing.

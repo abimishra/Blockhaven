@@ -3,6 +3,7 @@ import { restoreVehicles } from './vehicle-state.js';
 import { restoreFactories } from './factory-state.js';
 import { restoreFarming } from './farming-state.js';
 import { restorePets, restoreRiding } from './animal-state.js';
+import { restoreQuests } from './quests.js';
 
 export function restorePlayState(data, world) {
   if (data === undefined) data = { time: 0, companions: [], discoveries: [] };
@@ -21,5 +22,6 @@ export function restorePlayState(data, world) {
   const pets = restorePets(data.pets, world);
   const ridingId = restoreRiding(data.ridingId, pets);
   if (ridingId && drivingId) throw new Error('The saved player cannot ride and drive at the same time.');
-  return { time: data.time, companions, discoveries: [...discoveries], vehicles, drivingId, factories, farming, pets, ridingId };
+  const quests = restoreQuests(data.quests);
+  return { time: data.time, companions, discoveries: [...discoveries], vehicles, drivingId, factories, farming, pets, ridingId, quests };
 }

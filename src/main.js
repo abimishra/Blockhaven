@@ -27,6 +27,8 @@ import { createFarming } from './farming.js';
 import { CROPS, CROP_STAGES, cropStage, WATER_RADIUS } from './farming-state.js';
 import { VEHICLE_KINDS as VEHICLE_TYPES } from './vehicle-state.js';
 import { inWater, eyeInWater, swimVelocity, SWIM } from './swimming.js';
+import { createGameEvents } from './game-events.js';
+import { QUESTS, recordQuestEvent, questProgress, stickerSvg } from './quests.js';
 import { planBlast, activateBlast } from './blast.js';
 import { createBlastEffect } from './blast-effect.js';
 
@@ -112,6 +114,35 @@ async function start() {
     $('menu-message').textContent = `Your saved worlds will not be overwritten. ${error.message} Export a backup before continuing.`;
   }
   $('world-name').textContent = activeWorldName;
+  // Real play events feed the sticker book (and anything else that listens).
+  const gameEvents = createGameEvents();
+  const stickerQueue = [];
+  let stickerTimer = null;
+  function showNextSticker() {
+    const quest = stickerQueue.shift();
+    if (!quest) { $('sticker-pop').hidden = true; stickerTimer = null; return; }
+    $('sticker-pop-art').innerHTML = stickerSvg(quest);
+    $('sticker-pop-title').textContent = `Hooray! ${quest.title}`;
+    $('sticker-pop').hidden = false;
+    $('sticker-pop').classList.remove('pop'); void $('sticker-pop').offsetWidth; $('sticker-pop').classList.add('pop');
+    audio.play('cheer');
+    stickerTimer = setTimeout(showNextSticker, 2600);
+  }
+  function updateStickerButton() {
+    $('stickers-toggle').textContent = `Stickers (${world.playState.quests.done.length}/${QUESTS.length})`;
+  }
+  gameEvents.on((name, detail) => {
+    if (previewing && !started) return;
+    const before = JSON.stringify(world.playState.quests.counts);
+    const unlocked = recordQuestEvent(world.playState.quests, name, detail.amount ?? 1);
+    if (!unlocked.length && JSON.stringify(world.playState.quests.counts) === before) return;
+    markDirty();
+    if (!unlocked.length) return;
+    updateStickerButton();
+    stickerQueue.push(...unlocked);
+    if (!stickerTimer) showNextSticker();
+    save();
+  });
   let history = new EditHistory(world);
   const renderer = new THREE.WebGLRenderer({ canvas: $('world'), antialias: false, powerPreference: 'low-power' });
   renderer.setClearColor(0xa6cbd0);
@@ -172,6 +203,7 @@ async function start() {
     const result = copyBlueprint(world, ...blueprintCorners);
     if (result.error) { $('blueprint-status').textContent = result.error; return; }
     blueprintClipboard = result; blueprintTurns = 0;
+    gameEvents.emit('blueprint-copy');
     blueprintPreviewMode = 'paste';
     $('blueprint-status').textContent = `Copied ${result.cells.length} blocks. Aim at a clear destination; cyan box previews placement. Clipboard lasts this session.`;
   });
@@ -397,7 +429,7 @@ async function start() {
     world.playState.ridingId = ridingId;
   }
 
-  let playing = false, started = false, grounded = false, velocity = 0, dirty = false;
+  let playing = false, started = false, grounded = false, velocity = 0, dirty = false, wasSwimming = false;
   let revision = 0, saveInFlight = null, libraryBusy = false;
   function markDirty() {
     if (!dirty && !saveBlocked) $('save-status').textContent = previewing ? 'Unsaved preview' : 'Unsaved changes';
@@ -439,7 +471,7 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog']) if ($(id).open) $(id).close();
     inventory.close();
     playing = false;
     audio.suspend();
@@ -617,9 +649,27 @@ async function start() {
   }
   function openAnimals() { openUtilityDialog('animals-dialog', () => { renderAnimals(); $('animals-message').textContent = ''; }); }
   $('animals-toggle').addEventListener('click', openAnimals);
+  function renderStickers() {
+    const state = world.playState.quests;
+    $('stickers-count').textContent = `${state.done.length} of ${QUESTS.length} stickers. Every goal is optional. Take your time!`;
+    $('sticker-grid').replaceChildren(...QUESTS.map(quest => {
+      const item = document.createElement('li'), art = document.createElement('div'), title = document.createElement('h3'), hint = document.createElement('p');
+      const earned = state.done.includes(quest.id);
+      item.className = earned ? 'earned' : '';
+      art.className = 'sticker-art'; art.innerHTML = stickerSvg(quest, earned);
+      title.textContent = quest.title;
+      hint.textContent = quest.target && !earned ? `${quest.hint} (${questProgress(state, quest)}/${quest.target})` : quest.hint;
+      item.append(art, title, hint);
+      return item;
+    }));
+  }
+  function openStickers() { openUtilityDialog('stickers-dialog', renderStickers); }
+  $('stickers-toggle').addEventListener('click', openStickers);
   $('feed-form').addEventListener('submit', event => {
     event.preventDefault();
-    petAction(animals.befriend(player, $('animal-name').value), pet => `${pet.name} munched the treat and is now your friend!${ANIMAL_SPECIES[pet.species].rideable ? ' Stand beside it and tap Ride horse (E).' : ''}`);
+    const result = animals.befriend(player, $('animal-name').value);
+    petAction(result, pet => `${pet.name} munched the treat and is now your friend!${ANIMAL_SPECIES[pet.species].rideable ? ' Stand beside it and tap Ride horse (E).' : ''}`);
+    if (!result.error) gameEvents.emit('befriend-animal');
   });
   function collectProduce() {
     const result = animals.collectProduce(player);
@@ -628,6 +678,7 @@ async function start() {
     if (added.error) { toast(added.error); return; }
     heldTool.swing(); audio.play('friend'); snapshotAnimals(); markDirty();
     toast(`${result.name} shared ${result.amount} ${PRODUCE[result.kind].name}! See them at a Farm Stand.`);
+    gameEvents.emit(`collect-${result.kind}`);
   }
   function mountHorse(horse) {
     const result = animals.mount(horse.id);
@@ -635,6 +686,7 @@ async function start() {
     ridingId = horse.id; builder.flying = false;
     velocity = 0; grounded = false; releaseInput(); updateFlightUI(); snapshotAnimals(); markDirty();
     audio.play('friend');
+    gameEvents.emit('ride');
     toast(touch ? `Riding ${horse.name}! Joystick up to gallop, left/right to turn. Hold STOP to halt. Tap Dismount to hop off.` : `Riding ${horse.name}! W/S to go, A/D to turn, Space to stop. E hops off.`);
   }
   function dismountHorse() {
@@ -647,7 +699,7 @@ async function start() {
     releaseInput(); updateFlightUI(); snapshotAnimals(); markDirty();
     toast(`You hopped off ${horse.name}.`);
   }
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       playing = resumeAfterUtility; resumeAfterUtility = false;
@@ -675,7 +727,9 @@ async function start() {
   $('journal-toggle').addEventListener('click', openJournal);
   $('befriend-form').addEventListener('submit', event => {
     event.preventDefault();
-    companionAction(creatures.befriend(player, $('friend-name').value));
+    const result = creatures.befriend(player, $('friend-name').value);
+    companionAction(result);
+    if (!result.error) gameEvents.emit('befriend-creature');
   });
   let signCell = null;
   $('sign-form').addEventListener('submit', event => {
@@ -684,6 +738,7 @@ async function start() {
     const result = history.run(() => world.setSignText(...signCell, $('sign-text').value));
     if (result?.error) { $('sign-message').textContent = result.error; return; }
     if (result?.cells) rebuildCells(result.cells);
+    if ($('sign-text').value.trim()) gameEvents.emit('sign');
     $('sign-dialog').close();
   });
   function snapshotVehicles() {
@@ -783,14 +838,14 @@ async function start() {
   $('farm-can').addEventListener('click', () => {
     const result = farmCell ? farming.waterArea(...farmCell) : farming.waterArea(player.x, player.y, player.z);
     $('farm-message').textContent = result.error || result.message;
-    if (!result.error) { farming.refresh(); markDirty(); save(); }
+    if (!result.error) { farming.refresh(); markDirty(); save(); gameEvents.emit('watering-can'); }
     renderFarm();
   });
   for (const action of ['water', 'harvest']) $(`farm-${action}`).addEventListener('click', () => {
     if (!farmCell) return;
     const result = farming[action](...farmCell);
     $('farm-message').textContent = result.error || result.message;
-    if (!result.error) { farming.refresh(); markDirty(); save(); }
+    if (!result.error) { farming.refresh(); markDirty(); save(); if (action === 'harvest') gameEvents.emit('harvest'); }
     renderFarm();
   });
   $('factory-resource').addEventListener('change', event => {
@@ -803,6 +858,7 @@ async function start() {
     if (result.error) { $('factory-message').textContent = result.error; return; }
     world.playState.factories = factories.snapshot(); markDirty(); renderFactory(); save();
     $('factory-message').textContent = `Collected ${result.collected} resources. Creative building is still unlimited.`;
+    if (result.collected) gameEvents.emit('factory-collect');
   });
   function updateFlightUI() {
     $('flight-toggle').setAttribute('aria-pressed', String(builder.flying));
@@ -821,6 +877,7 @@ async function start() {
     flightY = player.y;
     markDirty();
     updateFlightUI();
+    if (builder.flying) gameEvents.emit('fly');
     toast(builder.flying ? (touch ? 'Flight on. Tap ↑ / ↓, or hold keyboard arrows, to change height.' : 'Flight on. Hold ↑ / ↓ to change height. WASD to move.') : 'Flight off. Gravity is back.');
   }
   function changeHeight(direction) {
@@ -832,7 +889,7 @@ async function start() {
     if (builder.flying) changeHeight(1);
     else jumpQueued = true;
   }
-  updateFlightUI();
+  updateFlightUI(); updateStickerButton();
   $('flight-toggle').addEventListener('click', toggleFlight);
   $('use-door').addEventListener('click', useDoor);
   $('undo').addEventListener('click', () => restoreEdit());
@@ -853,7 +910,7 @@ async function start() {
       if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
       return;
     }
-    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH'].includes(event.code)) {
+    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH', 'KeyQ'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
         if (event.code === 'KeyB') inventory.open();
@@ -862,6 +919,7 @@ async function start() {
         if (event.code === 'KeyP') openFriends();
         if (event.code === 'KeyJ') openJournal();
         if (event.code === 'KeyH') openAnimals();
+        if (event.code === 'KeyQ') openStickers();
       }
       return;
     }
@@ -976,6 +1034,7 @@ async function start() {
         if (result.error) { toast(result.error); return; }
         rebuildCells(result.cells);
         audio.play('build');
+        gameEvents.emit('build');
         return;
       }
       let facing = orientation;
@@ -986,12 +1045,15 @@ async function start() {
       const result = history.run(() => world.placeObject(...cell, selected, facing, player));
       if (result.error) { toast(result.error); return; }
       rebuildCells(result.cells); audio.play('build');
+      gameEvents.emit('build');
+      if (BLOCKS[selected].crop) gameEvents.emit('plant');
     } else {
       const machine = factories.inspect(...hit.cell);
       const result = history.run(() => world.mine(...hit.cell));
       if (result.error) { toast(result.error); return; }
       rebuildCells(result.cells);
       audio.play('mine');
+      gameEvents.emit('mine');
       if (machine) toast('Machine removed. Its cargo, storage and progress were cleared; block Undo does not restore production.');
     }
   }
@@ -1053,6 +1115,7 @@ async function start() {
       if (!car) { toast('Aim at a door, gate or sign, or walk near a rover or farm animal.'); return; }
       drivingId = car.id; builder.flying = false;
       velocity = 0; grounded = false; releaseInput(); updateFlightUI(); snapshotVehicles(); markDirty();
+      gameEvents.emit(VEHICLE_TYPES[car.type].boat ? 'sail' : 'drive');
       toast(VEHICLE_TYPES[car.type].boat
         ? (touch ? 'Row with the joystick: up to go, left/right to turn. Hold BRAKE to stop. Tap Exit vehicle to leave.' : 'W/S rows, A/D turns, Space stops. E exits.')
         : touch ? 'Joystick up/down drives; left/right steers. Hold BRAKE to stop. Tap Exit rover to leave.' : 'W/S drives, A/D steers, Space brakes. E exits.');
@@ -1217,7 +1280,8 @@ async function start() {
     history = new EditHistory(world, 100, (...args) => vehicles.blocksCell(...args)); updateHistoryUI();
     blueprintCorners = []; blueprintActive = false; $('blueprint-panel').hidden = true;
     syncTimePicker();
-    renderHotbar(); inventory.select(selected); updateFlightUI();
+    renderHotbar(); inventory.select(selected); updateFlightUI(); updateStickerButton();
+    stickerQueue.length = 0; clearTimeout(stickerTimer); stickerTimer = null; $('sticker-pop').hidden = true;
     $('world-name').textContent = activeWorldName;
     $('save-status').textContent = previewing ? 'Unsaved preview' : 'Saved on this device';
     $('play').firstChild.textContent = previewing ? 'Play this world ' : 'Return to your world ';
@@ -1316,6 +1380,8 @@ async function start() {
       if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
       return;
     }
+    if (swimming && !wasSwimming) gameEvents.emit('swim');
+    wasSwimming = swimming;
     if (swimming) {
       const up = keys.has('Space') || keys.has('ArrowUp') || actionPointers.has($('jump')) || jumpQueued;
       velocity = swimVelocity(velocity, up, dt);
@@ -1350,6 +1416,7 @@ async function start() {
       creatureTime += dt;
       factories.update(dt);
       if (farming.update(dt)) markDirty();
+      for (const event of farming.drainEvents()) gameEvents.emit(event);
       blastEffect.update(dt);
       if (blastSoundPending) { audio.play('blast'); blastSoundPending = false; }
       world.playState.time = (world.playState.time + dt) % DAY_LENGTH;
@@ -1424,9 +1491,9 @@ async function start() {
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
         $('animals-toggle').textContent = `Animals (${animals.snapshot().length}/${PET_LIMIT})`;
         const discovered = discoverRuin(world, player);
-        if (discovered) { markDirty(); toast(`Discovered: ${discovered.name}. Added to your journal!`); audio.play('friend'); }
+        if (discovered) { markDirty(); toast(`Discovered: ${discovered.name}. Added to your journal!`); audio.play('friend'); gameEvents.emit('ruin'); }
         const village = discoverVillage(world, player);
-        if (village) { markDirty(); toast(`Discovered editable village: ${village.name}. Added to journal!`); audio.play('friend'); }
+        if (village) { markDirty(); toast(`Discovered editable village: ${village.name}. Added to journal!`); audio.play('friend'); gameEvents.emit('village'); }
         $('journal-toggle').textContent = `Journal (${world.playState.discoveries.length})`;
         hudTick = now;
       }

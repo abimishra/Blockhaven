@@ -90,3 +90,12 @@ body.touch #joystick,body.touch .touch-actions{bottom:205px}
 @media(max-width:700px){#blueprint-panel{top:240px}}
 #underwater{position:fixed;inset:0;background:linear-gradient(#2f8fa833,#1d5f7a66);pointer-events:none;z-index:1}
 #underwater[hidden]{display:none}
+#sticker-grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}
+#sticker-grid li{background:#24473b;border-radius:12px;padding:8px;text-align:center}#sticker-grid li.earned{background:#2f5e4c}
+#sticker-grid h3{font-size:13px;margin:4px 0 2px}#sticker-grid p{font-size:11px;line-height:1.35;margin:0}
+.sticker-art svg{width:72px;height:72px}
+#sticker-pop{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 22px;border-radius:20px;background:#fff8e6f2;color:#2c4a3e;box-shadow:0 10px 30px #0005;pointer-events:none;text-align:center}
+#sticker-pop[hidden]{display:none}#sticker-pop svg{width:110px;height:110px}#sticker-pop strong{font-size:20px}#sticker-pop small{font-size:13px}
+#sticker-pop.pop{animation:sticker-pop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes sticker-pop{from{transform:translateX(-50%) scale(.3) rotate(-12deg);opacity:0}to{transform:translateX(-50%) scale(1) rotate(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){#sticker-pop.pop{animation:none}}

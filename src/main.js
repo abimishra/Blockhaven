@@ -14,7 +14,7 @@ import { HORSE, PET_LIMIT, ANIMAL_SPECIES, PRODUCE } from './animal-state.js';
 import { createBlockAtlas } from './textures.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
-import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite } from './terrain.js';
+import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, LATEST_TERRAIN } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
 import { EditHistory } from './edit-history.js';
 import { createAtmosphere, sampleDay, DAY_LENGTH } from './atmosphere.js';
@@ -25,7 +25,8 @@ import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
 import { createFarming } from './farming.js';
 import { CROPS, CROP_STAGES, cropStage, WATER_RADIUS } from './farming-state.js';
-import { VEHICLE_TYPES } from './vehicle-state.js';
+import { VEHICLE_KINDS as VEHICLE_TYPES } from './vehicle-state.js';
+import { inWater, eyeInWater, swimVelocity, SWIM } from './swimming.js';
 import { planBlast, activateBlast } from './blast.js';
 import { createBlastEffect } from './blast-effect.js';
 
@@ -75,7 +76,7 @@ async function offlineSetup() {
 }
 
 async function start() {
-  let world = new World(271828, { endless: true });
+  let world = new World(271828, { endless: true, terrain: LATEST_TERRAIN });
   let player = spawn(world);
   let builder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
   let saveBlocked = false;
@@ -692,11 +693,14 @@ async function start() {
   function exitRover() {
     const car = vehicles.get(drivingId);
     if (!car) return;
-    const exit = findVehicleExit(world, car, player, vehicles.playerCollides);
+    const boat = VEHICLE_TYPES[car.type].boat;
+    // Boats prefer a dry bank; if none is near, you hop into the water and swim.
+    const exit = (boat && findVehicleExit(world, car, player, candidate => vehicles.playerCollides(candidate) || inWater(world, { ...candidate, y: candidate.y - 0.6 })))
+      || findVehicleExit(world, car, player, vehicles.playerCollides);
     if (!exit) { toast('There is no clear exit. Drive away from the obstruction first.'); return; }
     player = exit; drivingId = null; velocity = 0; grounded = false;
     releaseInput(); updateFlightUI(); snapshotVehicles(); markDirty();
-    toast('Out of the rover. Walk or fly normally.');
+    toast(boat ? (inWater(world, exit) ? 'Splash! You are swimming. Hold ↑ or Space to float up.' : 'You stepped onto the shore.') : 'Out of the rover. Walk or fly normally.');
   }
   function renderGarage() {
     const records = vehicles.snapshot();
@@ -960,7 +964,7 @@ async function start() {
         const type = BLOCKS[selected].spawnVehicle === true ? 'rover' : BLOCKS[selected].spawnVehicle;
         const result = vehicles.spawn(cell[0] + 0.5, cell[1] + 0.01, cell[2] + 0.5, player.yaw, createLocalId(), player, type);
         if (result.error) { toast(result.error); return; }
-        snapshotVehicles(); markDirty(); toast(`${VEHICLE_TYPES[type].name} ready! Walk near it, then tap Drive vehicle or press E.`);
+        snapshotVehicles(); markDirty(); toast(`${VEHICLE_TYPES[type].name} ready! Walk near it, then tap ${VEHICLE_TYPES[type].boat ? 'Row boat' : 'Drive vehicle'} or press E.`);
         return;
       }
       if (vehicles.blocksCell(...cell, orientBlock(selected, orientation)) || selected === DOOR && vehicles.blocksCell(cell[0], cell[1] + 1, cell[2], selected)) {
@@ -1049,7 +1053,9 @@ async function start() {
       if (!car) { toast('Aim at a door, gate or sign, or walk near a rover or farm animal.'); return; }
       drivingId = car.id; builder.flying = false;
       velocity = 0; grounded = false; releaseInput(); updateFlightUI(); snapshotVehicles(); markDirty();
-      toast(touch ? 'Joystick up/down drives; left/right steers. Hold BRAKE to stop. Tap Exit rover to leave.' : 'W/S drives, A/D steers, Space brakes. E exits.');
+      toast(VEHICLE_TYPES[car.type].boat
+        ? (touch ? 'Row with the joystick: up to go, left/right to turn. Hold BRAKE to stop. Tap Exit vehicle to leave.' : 'W/S rows, A/D turns, Space stops. E exits.')
+        : touch ? 'Joystick up/down drives; left/right steers. Hold BRAKE to stop. Tap Exit rover to leave.' : 'W/S drives, A/D steers, Space brakes. E exits.');
       return;
     }
     const result = history.run(() => gate ? world.toggleGate(...hit.cell, player) : world.toggleDoor(...hit.cell, player));
@@ -1259,7 +1265,7 @@ async function start() {
   });
   $('reset').addEventListener('click', () => {
     changeWorld(async () => {
-      const next = new World(crypto.getRandomValues(new Uint32Array(1))[0], { endless: true });
+      const next = new World(crypto.getRandomValues(new Uint32Array(1))[0], { endless: true, terrain: LATEST_TERRAIN });
       const nextBuilder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
       const snapshot = next.serialize(spawn(next), nextBuilder);
       adoptWorld(null, World.restore(snapshot));
@@ -1297,7 +1303,8 @@ async function start() {
       jumpQueued = false; markDirty();
       return;
     }
-    const speed = builder.flying ? 6 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 4.3;
+    const swimming = !builder.flying && inWater(world, player);
+    const speed = (builder.flying ? 6 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 4.3) * (swimming ? SWIM.speed : 1);
     const dx = (Math.cos(player.yaw) * right - Math.sin(player.yaw) * forward) * speed * dt;
     const dz = (-Math.sin(player.yaw) * right - Math.cos(player.yaw) * forward) * speed * dt;
     moveHorizontal(world, player, dx, dz, grounded && !builder.flying);
@@ -1308,6 +1315,14 @@ async function start() {
       if (vehicles.playerCollides(player)) { player.y = startY; flightY = startY; }
       if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
       return;
+    }
+    if (swimming) {
+      const up = keys.has('Space') || keys.has('ArrowUp') || actionPointers.has($('jump')) || jumpQueued;
+      velocity = swimVelocity(velocity, up, dt);
+      // Swimming into a bank with forward input hops out onto dry land.
+      const pushed = Math.hypot(dx, dz) > 1e-6 && Math.hypot(player.x - startX - dx, player.z - startZ - dz) > 1e-6;
+      if (pushed && forward > 0.1) velocity = SWIM.hop;
+      jumpQueued = false;
     }
     if (jumpQueued && grounded) { velocity = 8.5; grounded = false; }
     jumpQueued = false;
@@ -1360,6 +1375,7 @@ async function start() {
       } else camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       torchLighting.update(camera.position);
       signLabels.update(camera.position);
+      $('underwater').hidden = !eyeInWater(world, camera.position.x, camera.position.y, camera.position.z);
       target = drivingId || ridingId ? null : findTarget();
       blueprintPreview.visible = false;
       if (blueprintActive) {
@@ -1399,7 +1415,7 @@ async function start() {
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
         const action = contextAction({ drivingId, ridingId, blast, stand, trough, crop, machine, sign, gate, door,
-          produce: produce && PRODUCE[produce.produce].name, horse, car, farmAnimal });
+          produce: produce && PRODUCE[produce.produce].name, horse, car: car && { boat: Boolean(VEHICLE_TYPES[car.type].boat) }, farmAnimal });
         $('use-door').hidden = !action;
         if (action) $('use-door').textContent = action;
         const nearby = creatures.getNearby(player);
@@ -1415,7 +1431,7 @@ async function start() {
         hudTick = now;
       }
     } else {
-      accumulator = 0; selection.visible = false; blueprintPreview.visible = false;
+      accumulator = 0; selection.visible = false; blueprintPreview.visible = false; $('underwater').hidden = true;
       if (!started && !world.endless) {
         camera.position.set(49 + Math.sin(now * 0.000035) * 3, 26, 51);
         camera.lookAt(29, 8, 25);

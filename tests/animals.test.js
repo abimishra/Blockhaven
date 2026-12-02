@@ -169,6 +169,7 @@ test('the context button handles nothing nearby and prefers explicit targets ove
   assert.equal(contextAction({ ridingId: 'h', door: { open: false } }), 'Dismount');
   assert.equal(contextAction({ produce: 'Speckled Eggs', horse: { name: 'Clover' } }), 'Collect Speckled Eggs');
   assert.equal(contextAction({ trough: true, crop: true }), 'Feed at trough');
+  assert.equal(contextAction({ car: { boat: true }, farmAnimal: { isPet: false } }), 'Row boat');
 });
 
 test('befriended farm animals share produce during play and troughs speed it up', async () => {

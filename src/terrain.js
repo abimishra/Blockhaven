@@ -1,6 +1,10 @@
 import { SHALLOW_WATER, REEDS, doorId, TABLE, BED, LANTERN } from './blocks.js';
 // Saved worlds pin their revision; new nature/structures never enter older builds.
+// TERRAIN_VERSION is the constructor default; the game creates new endless worlds
+// with LATEST_TERRAIN (revision 4 adds still rivers and lakes).
 export const TERRAIN_VERSION = 3;
+export const LATEST_TERRAIN = 4;
+export const WATER_LEVEL = 8;
 export const COORD_LIMIT = 1_000_000;
 export const CHUNK_LIMIT = 128;
 const WIDTH = 16, HEIGHT = 40;
@@ -40,7 +44,22 @@ export function terrainColumn(seed, x, z, revision = 1) {
       if (!Number.isFinite(caveFloor(x, z))) height = 10 + Math.floor(hills * 5) * 3;
     }
   }
+  let water;
+  if (revision >= 4 && distance > 30 && !Number.isFinite(caveFloor(x, z))) {
+    // Winding river ribbons and round lakes fade in beyond the spawn clearing;
+    // wide banks slope down to one block above the still water.
+    const river = Math.abs(noise(seed ^ 0x3c1d5, x, z, 150) - 0.5), lake = noise(seed ^ 0x6a7e1, x, z, 80);
+    const fade = smooth(Math.min(1, (distance - 30) / 16));
+    const wet = Math.min(1, Math.max(1 - river / 0.03, (lake - 0.78) / 0.05)) * fade;
+    const bank = Math.min(1, Math.max(0, 1 - river / 0.09, (lake - 0.68) / 0.1)) * fade;
+    if (wet > 0.1) {
+      height = WATER_LEVEL - 1 - Math.round(wet * 2);
+      water = WATER_LEVEL;
+      biome = 1 - river / 0.03 >= (lake - 0.78) / 0.05 ? 'River' : 'Lake';
+    } else if (bank > 0) height = Math.round(mix(height, WATER_LEVEL + 1, smooth(bank)));
+  }
   height = Math.floor(mix(12, height, smooth(Math.min(1, Math.max(0, (distance - 12) / 12)))));
+  if (water) return { height, top: 4, biome, water };
   const top = biome === 'Reed wetlands' ? 2 : biome === 'Redrock mesas' ? 17 : height <= 7 || biome === 'Desert' ? 4 :
     biome === 'Snowy mountains' ? 19 : biome === 'Meadow' ? 33 : 1;
   return { height, top, biome };
@@ -118,12 +137,13 @@ export function generateChunk(seed, cx, cz, revision = 1) {
   };
   for (let x = 0; x < WIDTH; x++) for (let z = 0; z < WIDTH; z++) {
     const wx = cx * WIDTH + x, wz = cz * WIDTH + z;
-    const { height, top, biome } = terrainColumn(seed, wx, wz, revision);
+    const { height, top, biome, water } = terrainColumn(seed, wx, wz, revision);
     const floor = caveFloor(wx, wz);
     for (let y = 0; y <= height; y++) {
       blocks[index(x, y, z)] = y > 0 && y >= floor && y < floor + 4 ? 0 :
         y === height ? top : biome === 'Redrock mesas' && y > 5 ? (y % 6 < 3 ? 27 : 16) : y >= height - 3 ? (top === 4 ? 4 : 2) : 3;
     }
+    for (let y = height + 1; water && y <= water; y++) put(wx, y, wz, SHALLOW_WATER);
     if (revision >= 3 && biome === 'Reed wetlands') {
       if (height === 7 && !Number.isFinite(floor)) put(wx, 8, wz, SHALLOW_WATER);
       else if (!Number.isFinite(floor) && hash(seed ^ 0xdea1, wx, wz) < 0.12) put(wx, height + 1, wz, REEDS);

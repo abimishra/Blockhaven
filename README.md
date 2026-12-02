@@ -1,8 +1,9 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 522 materials, objects and resources, copy and rotate
-structures, tend peaceful gardens, drive three vehicle types,
+endless terrain, build with 523 materials, objects and resources, copy and rotate
+structures, tend peaceful gardens, drive three vehicle types, row boats on
+rivers and lakes, swim,
 create resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
 building offline through peaceful days and starry nights.
@@ -33,10 +34,11 @@ Opening the menu or inventory pauses movement and wildlife.
 
 - Explore streamed forest, meadow, desert, snowy mountains, wetlands and mesas,
   with hills, beaches, trees, caves and editable villages in new worlds.
-- Build and mine freely with 522 inventory choices, eight quick slots, searchable
+- Build and mine freely with 523 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
   drive rovers, trail buggies and delivery trucks, with four vehicles per world.
+- Swim and row a rowboat across still rivers and lakes in newly created worlds.
 - Copy and rotate structures with a bounded blueprint clipboard and atomic Undo.
 - Plant, water and harvest carrots, berries and corn; keep a saved harvest tally.
   Till earth, water whole rows with the Watering Can, add sprinklers, glass
@@ -189,6 +191,9 @@ Keyboard shortcuts remain available with either layout.
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
 | Run | — | Shift |
+| Swim up / sink | Hold ↑ / let go | Hold Space or ↑ / let go |
+| Climb out of water | Push the thumbstick toward the bank | W toward the bank |
+| Row / turn a boat | Left thumbstick | W/S or up/down; A/D or left/right |
 
 If pointer capture is unavailable, click and drag to look; a click without
 dragging mines a block. Right click still builds.
@@ -234,7 +239,7 @@ The original palette remains available alongside the expanded catalog:
 | Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
 | Lighting | Torch |
 
-The expanded inventory has **522 selectable choices** across 26 categories.
+The expanded inventory has **523 selectable choices** across 26 categories.
 Hidden facing/open-state variants do not inflate that count. Search any of these
 names or category labels; color and material families below expand to each named
 variant:
@@ -527,6 +532,32 @@ The original single-island save migrates once and remains untouched as a recover
 copy. Export individual JSON backups: browser storage can be cleared or evicted,
 and worlds are not synced to GitHub or another device.
 
+### Rivers, lakes, swimming and rowboats
+
+Worlds created with **Randomize world** (and the first new world on a device)
+use terrain revision 4, which adds still rivers and round lakes beyond the safe
+spawn clearing. Gentle banks slope down to one block above the water. Existing
+worlds keep their original terrain and never gain rivers; make a new world to
+explore them. The original finite island is unchanged.
+
+- **Swimming:** walk into water. You move a little slower and sink gently.
+  Hold **↑** (Space) to float up. Push toward a bank to hop out. There is no
+  air meter, drowning or damage. The screen turns a soft blue underwater.
+- **Rowboats:** search Vehicles in Blocks for **Rowboat Kit**. Aim at the top
+  of open water and tap **+ Build**. Walk or swim close and tap **Row boat**
+  (E). Push the thumbstick up (W) to row, left/right (A/D) to turn (even
+  standing still) and hold **BRAKE** (Space) to stop. Boats only float on water
+  and stop at the shore. Tap **Exit vehicle** (E): you step onto a nearby bank
+  if there is one, otherwise you hop into the water and swim.
+- Horses wade through puddles but will not walk into deep water, and farm
+  animals keep to dry land.
+
+Limits: rowboats count toward the same four-vehicle fleet per world as rovers,
+buggies and trucks, and are saved the same way. A boat left on dry land settles
+on the ground and cannot be rowed until water surrounds it again. Water is still
+(it does not flow or spread); mining water removes it and Wetland Water from
+Blocks can refill a gap. Land vehicles are not blocked by water.
+
 ### Endless exploration
 
 New worlds stream nearby 16-block chunks as you explore in any horizontal
@@ -797,6 +828,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/main.js`: Three.js chunk meshes, fixed-step physics, controls, saving and offline status.
 - `src/creatures.js`: original friendly wildlife, local steering and nearby trait labels.
 - `src/animals.js`, `src/animal-state.js`, `src/riding.js`: farm animals, produce, pens, validated pet saves and horse riding.
+- `src/swimming.js`, `src/vehicles.js`: swimming and rowboats on still water.
 - `src/farming-state.js`, `src/farming.js`: crops, greenhouses, sprinklers, Watering Can and harvest/produce tallies.
 - `src/held-tool.js`: first-person pickaxe, action swing and responsive overlay framing.
 - `vite.config.js`: generates the versioned, precached production service worker.
@@ -811,7 +843,7 @@ depends on the iPad; real-device Safari testing remains recommended.
 This is a small, peaceful creative sandbox. There is
 no survival, health, hunger, combat, hostile spawning, general crafting,
 inventory scarcity or breeding. There are no portals, alternate realms,
-flowing water/oceans in endless worlds, swimming, boats, NPC traffic or trading,
+flowing water or oceans in endless worlds, NPC traffic or trading,
 logic circuits, multiplayer, cloud sync, upper slabs, slab combining,
 blueprint file sharing or arbitrary area-fill tools.
 The original finite island's ocean is decorative and does not simulate water.

@@ -88,3 +88,5 @@ body.touch #joystick,body.touch .touch-actions{bottom:205px}
 #blueprint-panel button { min-height: 44px; margin: 3px; }
 .utility-bar { flex-wrap: wrap; }
 @media(max-width:700px){#blueprint-panel{top:240px}}
+#underwater{position:fixed;inset:0;background:linear-gradient(#2f8fa833,#1d5f7a66);pointer-events:none;z-index:1}
+#underwater[hidden]{display:none}

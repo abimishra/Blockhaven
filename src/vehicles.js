@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { BLOCKS, blockShapes } from './blocks.js';
+import { BLOCKS, blockShapes, isWater } from './blocks.js';
 import { collides } from './world.js';
-import { restoreVehicles, VEHICLE_LIMIT, VEHICLE_COLORS, VEHICLE_TYPES } from './vehicle-state.js';
+import { restoreVehicles, VEHICLE_LIMIT, VEHICLE_COLORS, VEHICLE_KINDS as VEHICLE_TYPES } from './vehicle-state.js';
 
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const approach = (value, target, amount) => value + clamp(target - value, -amount, amount);
@@ -31,6 +31,17 @@ export function vehicleCollides(world, car) {
   return false;
 }
 
+/** A boat floats when water fills the cell just below its hull level under its center and corners. */
+export function boatFloats(world, car) {
+  const r = bounds(car), y = Math.floor(car.y);
+  if (Math.abs(car.y - y) > 1e-6) return false;
+  for (const [sx, sz] of [[0, 0], [-0.85, -0.85], [-0.85, 0.85], [0.85, -0.85], [0.85, 0.85]]) {
+    const x = Math.floor(car.x + sx * r.x), z = Math.floor(car.z + sz * r.z);
+    if (!isWater(world.get(x, y - 1, z)) || isWater(world.get(x, y, z))) return false;
+  }
+  return true;
+}
+
 function carsOverlap(a, b) {
   const first = bounds(a), second = bounds(b);
   return Math.abs(a.x - b.x) < first.x + second.x && Math.abs(a.z - b.z) < first.z + second.z &&
@@ -45,6 +56,7 @@ export function moveVehicle(world, car, input, dt, otherCars = []) {
 function moveVehicleStep(world, car, input, dt, otherCars) {
   const spec = specification(car);
   const blocked = () => vehicleCollides(world, car) || otherCars.some(other => other !== car && carsOverlap(car, other));
+  if (spec.boat) { moveBoatStep(world, car, input, dt, spec, blocked); return; }
   const throttle = clamp(input.forward, -1, 1), steering = clamp(input.turn, -1, 1);
   const targetSpeed = input.brake ? 0 : throttle * (throttle >= 0 ? spec.speed : Math.min(3, spec.speed * 0.45));
   car.speed = approach(car.speed ?? 0, targetSpeed, (input.brake ? 15 : throttle ? spec.acceleration : 3.5) * dt);
@@ -72,6 +84,34 @@ function moveVehicleStep(world, car, input, dt, otherCars) {
   car.y += car.velocity * dt;
   if (blocked()) { car.y = previousY; car.velocity = 0; }
   if (car.y < 1) { car.y = 1; car.velocity = 0; }
+}
+
+function moveBoatStep(world, car, input, dt, spec, blocked) {
+  if (!boatFloats(world, car)) {
+    // A stranded boat settles straight down onto ground or onto a water surface; it cannot row.
+    car.speed = 0;
+    car.velocity = Math.max(-18, (car.velocity ?? 0) - 23 * dt);
+    const previousY = car.y;
+    car.y += car.velocity * dt;
+    const surface = { ...car, y: Math.floor(previousY) };
+    if (car.y <= surface.y && surface.y < previousY && boatFloats(world, surface) && !vehicleCollides(world, surface)) { car.y = surface.y; car.velocity = 0; }
+    else if (blocked() || car.y < 1) { car.y = previousY; car.velocity = 0; }
+    return;
+  }
+  car.velocity = 0;
+  const throttle = clamp(input.forward, -1, 1), steering = clamp(input.turn, -1, 1);
+  const target = input.brake ? 0 : throttle * (throttle >= 0 ? spec.speed : spec.speed * 0.5);
+  car.speed = approach(car.speed ?? 0, target, (input.brake ? 10 : throttle ? spec.acceleration : 2) * dt);
+  const previousYaw = car.yaw;
+  // Boats can turn in place with the oars.
+  car.yaw = (car.yaw - steering * spec.steering * dt) % (Math.PI * 2);
+  if (blocked() || !boatFloats(world, car)) car.yaw = previousYaw;
+  for (const [axis, delta] of [['x', -Math.sin(car.yaw) * car.speed * dt], ['z', -Math.cos(car.yaw) * car.speed * dt]]) {
+    if (!delta) continue;
+    const previous = car[axis];
+    car[axis] += delta;
+    if (blocked() || !boatFloats(world, car)) { car[axis] = previous; car.speed *= 0.3; }
+  }
 }
 
 export function findVehicleExit(world, car, player, blocked = () => false) {
@@ -105,6 +145,10 @@ function roverGeometry(color, type = 'rover') {
       [-0.33, 1.06, 0.1, 0.05, 0.66, 0.8, color], [0.33, 1.06, 0.1, 0.05, 0.66, 0.8, color],
       [0, 1.38, 0.1, 0.7, 0.07, 0.8, color]];
     for (const x of [-0.41, 0.41]) for (const z of [-0.52, 0.52]) boxes.push([x, 0.25, z, 0.18, 0.48, 0.38, '#303632']);
+  } else if (type === 'rowboat') {
+    boxes = [[0, -0.05, 0, 1.1, 0.3, 2.1, color], [-0.52, 0.25, 0, 0.1, 0.35, 2.1, '#8a5c3a'], [0.52, 0.25, 0, 0.1, 0.35, 2.1, '#8a5c3a'],
+      [0, 0.25, -1.03, 1.1, 0.35, 0.1, '#8a5c3a'], [0, 0.25, 1.03, 1.1, 0.35, 0.1, '#8a5c3a'], [0, 0.3, 0.3, 0.95, 0.08, 0.3, '#c9a46a'],
+      [0, 0.3, -0.55, 0.95, 0.08, 0.25, '#c9a46a'], [-0.75, 0.35, 0.3, 0.6, 0.06, 0.12, '#e3c58e'], [0.75, 0.35, 0.3, 0.6, 0.06, 0.12, '#e3c58e']];
   } else if (type === 'truck') {
     boxes = [[0, 0.58, 0, 1.4, 0.35, 2.8, color], [0, 1.15, -0.8, 1.3, 1, 0.9, color],
       [0, 1.28, -1.27, 1.08, 0.5, 0.06, '#24404a'], [0, 1.55, 0.48, 1.42, 1.7, 1.6, '#d6c59b'],
@@ -152,7 +196,8 @@ export function createVehicles(scene, world, saved = []) {
     spawn(x, y, z, yaw, id, player, type = 'rover') {
       if (!Object.hasOwn(VEHICLE_TYPES, type)) return { error: 'Choose a valid vehicle kit.' };
       if (cars.length >= VEHICLE_LIMIT) return { error: 'This world already has four rovers. Remove a parked rover before adding another.' };
-      const car = { id, x, y, z, yaw, type, color: VEHICLE_COLORS[cars.length % VEHICLE_COLORS.length], speed: 0, velocity: 0 };
+      const car = { id, x, y: VEHICLE_TYPES[type].boat ? Math.floor(y) : y, z, yaw, type, color: VEHICLE_COLORS[cars.length % VEHICLE_COLORS.length], speed: 0, velocity: 0 };
+      if (VEHICLE_TYPES[type].boat && !boatFloats(world, car)) return { error: 'Place the Rowboat Kit on open water, away from the shore.' };
       if (vehicleCollides(world, car) || cars.some(other => carsOverlap(car, other))) return { error: `${VEHICLE_TYPES[type].name} needs clear level space for its full footprint and height. Choose a wider road.` };
       cars.push(car);
       if (player && playerCollides(player)) {

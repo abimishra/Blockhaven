@@ -3,7 +3,7 @@ import { HEIGHT, SIZE, random } from './world.js';
 import { BLOCKS, blockBounds, blockShapes } from './blocks.js';
 import { mergedBoxes } from './creatures.js';
 import { ANIMAL_SPECIES, PET_LIMIT, HORSE, PRODUCE, produceFor, cleanPetName, restorePets } from './animal-state.js';
-import { moveMount, mountCollides } from './riding.js';
+import { moveMount, mountCollides, horseInDeepWater } from './riding.js';
 
 export const WILD_ANIMALS = ['puffwool', 'puffwool', 'clucklet', 'clucklet', 'dapplemoo', 'snufflet', 'breezemane'];
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
@@ -18,6 +18,7 @@ function ground(world, x, z) {
   x = Math.floor(x); z = Math.floor(z);
   for (let y = HEIGHT - 1; y >= 0; y--) {
     const block = world.get(x, y, z);
+    if (BLOCKS[block]?.water) return null; // Farm animals stay on dry land.
     if (block && BLOCKS[block].solid !== false && !penPiece(block) && (!(block === 5 || block === 6) || world.isEdited(x, y, z))) return y + blockBounds(block).max[1];
   }
   return null;
@@ -341,7 +342,7 @@ export function createAnimals(world, center = { x: 32.5, z: 32.5 }, options = {}
     if (disposed || !animal) return null;
     const horse = animal.record;
     Object.assign(horse, { speed: animal.speed, velocity: animal.velocity, grounded: animal.grounded });
-    moveMount(world, horse, input, dt, blocked);
+    moveMount(world, horse, input, dt, candidate => blocked(candidate) || horseInDeepWater(world, candidate));
     animal.speed = horse.speed; animal.velocity = horse.velocity; animal.grounded = horse.grounded;
     delete horse.speed; delete horse.velocity; delete horse.grounded;
     animal.root.position.set(horse.x, horse.y, horse.z);

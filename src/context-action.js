@@ -15,7 +15,7 @@ export function contextAction({ drivingId, ridingId, blast, stand, trough, crop,
   if (door) return door.open ? 'Close door' : 'Open door';
   if (produce) return `Collect ${produce}`;
   if (horse) return `Ride ${horse.name}`;
-  if (car) return 'Drive vehicle';
+  if (car) return car.boat ? 'Row boat' : 'Drive vehicle';
   if (farmAnimal) return farmAnimal.isPet ? `Visit ${farmAnimal.name}` : 'Feed animal';
   return null;
 }

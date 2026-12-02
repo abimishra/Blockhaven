@@ -57,7 +57,7 @@ function clear(world, x, y, z) {
   return true;
 }
 
-function mergedBoxes(boxes) {
+export function mergedBoxes(boxes) {
   const positions = [], normals = [], colors = [];
   for (const [x, y, z, width, height, depth, hex] of boxes) {
     const indexed = new THREE.BoxGeometry(width, height, depth);

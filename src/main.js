@@ -7,6 +7,9 @@ import { createVehicles, findVehicleExit } from './vehicles.js';
 import { createFactories } from './factories.js';
 import { createHeldTool } from './held-tool.js';
 import { createCreatures } from './creatures.js';
+import { createAnimals } from './animals.js';
+import { findDismount } from './riding.js';
+import { HORSE, PET_LIMIT, ANIMAL_SPECIES } from './animal-state.js';
 import { createBlockAtlas } from './textures.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
@@ -156,7 +159,7 @@ async function start() {
     $('blueprint-status').textContent = bounds?.error || `Corners: ${blueprintCorners.map(c => c.join('/')).join(' → ')}${bounds?.size ? ` · ${bounds.size.join(' × ')} cells` : ' · Select the second corner'}.`;
   }
   $('blueprint-toggle').addEventListener('click', () => {
-    if (!playing || drivingId) { toast('Exit the vehicle and return to the world to use blueprints.'); return; }
+    if (!playing || drivingId || ridingId) { toast('Exit the vehicle or hop off your horse to use blueprints.'); return; }
     blueprintActive = !blueprintActive;
     $('blueprint-panel').hidden = !blueprintActive;
     toast(blueprintActive ? 'Blueprint mode: mining/building selects corners instead. Copy, then aim at the paste origin. Clipboard is session-local.' : 'Normal building restored.');
@@ -311,6 +314,7 @@ async function start() {
   function restoreEdit(redo = false) {
     if (!playing) return;
     if (drivingId) { toast('Exit the rover before undoing a build.'); return; }
+    if (ridingId) { toast('Hop off your horse before undoing a build.'); return; }
     const result = redo ? history.redo(player) : history.undo(player);
     if (result.error) { toast(result.error); return; }
     rebuildCells(result.cells);
@@ -366,15 +370,29 @@ async function start() {
   let creatureAnchor = { x: player.x, z: player.z };
   let creatures = createCreatures(world, creatureAnchor, { companions: world.playState.companions });
   scene.add(creatures.group);
+  let ridingId = world.playState.ridingId ?? null;
+  let animals = createAnimals(world, creatureAnchor, { pets: world.playState.pets, ridingId });
+  ridingId = animals.ridingId();
+  scene.add(animals.group);
   let creatureTime = 0;
   function resetCreatures(preserveCompanions = true) {
-    if (preserveCompanions) world.playState.companions = creatures.snapshot();
+    if (preserveCompanions) {
+      world.playState.companions = creatures.snapshot();
+      world.playState.pets = animals.snapshot();
+    }
     scene.remove(creatures.group);
     creatures.dispose();
+    animals.dispose();
     creatureAnchor = { x: player.x, z: player.z };
     creatures = createCreatures(world, creatureAnchor, { companions: world.playState.companions });
+    animals = createAnimals(world, creatureAnchor, { pets: world.playState.pets, ridingId });
+    ridingId = animals.ridingId();
     creatureTime = 0;
-    scene.add(creatures.group);
+    scene.add(creatures.group, animals.group);
+  }
+  function snapshotAnimals() {
+    world.playState.pets = animals.snapshot();
+    world.playState.ridingId = ridingId;
   }
 
   let playing = false, started = false, grounded = false, velocity = 0, dirty = false;
@@ -419,7 +437,7 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog']) if ($(id).open) $(id).close();
     inventory.close();
     playing = false;
     audio.suspend();
@@ -556,7 +574,70 @@ async function start() {
   }
   function openFriends() { openUtilityDialog('friends-dialog', () => { renderFriends(); $('friends-message').textContent = ''; }); }
   $('friends-toggle').addEventListener('click', openFriends);
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast']) {
+  function petAction(result, message) {
+    if (result.error) { $('animals-message').textContent = result.error; return; }
+    snapshotAnimals(); markDirty(); audio.play('friend'); renderAnimals();
+    $('animals-message').textContent = message(result.pet);
+    save();
+  }
+  function renderAnimals() {
+    const records = animals.snapshot(), nearby = animals.getNearby(player);
+    $('nearby-animal').textContent = nearby
+      ? `${nearby.isPet ? 'Your farm friend' : 'Nearby farm animal'}: ${nearby.name} (${nearby.species}) · ${nearby.trait}`
+      : 'Walk within five blocks of a farm animal to offer a free treat.';
+    $('feed-animal').disabled = !nearby || nearby.isPet || records.length >= PET_LIMIT;
+    $('animal-name').value = nearby && !nearby.isPet ? nearby.species : '';
+    $('animals-count').textContent = `${records.length} / ${PET_LIMIT} farm friends · creature companions are counted separately`;
+    $('animal-list').replaceChildren(...records.map(record => {
+      const card = document.createElement('li'), title = document.createElement('h3'), detail = document.createElement('p');
+      const species = ANIMAL_SPECIES[record.species];
+      title.textContent = `${record.name} - ${species.name}`;
+      detail.textContent = `${record.id === ridingId ? 'Riding together' : record.mode === 'follow' ? 'Following' : 'Staying'} at ${Math.floor(record.x)} / ${Math.floor(record.y)} / ${Math.floor(record.z)}${species.rideable ? ' · stand beside it and tap Ride horse (E)' : ''}`;
+      const rename = document.createElement('input');
+      rename.value = record.name; rename.maxLength = 32;
+      rename.setAttribute('aria-label', `Rename ${record.name}`);
+      const buttons = document.createElement('div'), renameButton = document.createElement('button'), modeButton = document.createElement('button'), releaseButton = document.createElement('button');
+      renameButton.textContent = 'Save name';
+      renameButton.addEventListener('click', () => petAction(animals.rename(record.id, rename.value), pet => `Renamed to ${pet.name}.`));
+      modeButton.textContent = record.mode === 'follow' ? 'Stay here' : 'Follow me';
+      modeButton.addEventListener('click', () => petAction(animals.setMode(record.id, record.mode === 'follow' ? 'stay' : 'follow'), pet => `${pet.name}: ${pet.mode === 'follow' ? 'following you' : 'staying here'}.`));
+      releaseButton.textContent = 'Let roam free';
+      releaseButton.disabled = record.id === ridingId;
+      releaseButton.addEventListener('click', () => {
+        const result = animals.release(record.id);
+        if (result.error) { $('animals-message').textContent = result.error; return; }
+        snapshotAnimals(); markDirty(); renderAnimals(); save();
+        $('animals-message').textContent = `${record.name} trots off happily. It may wander nearby as a wild animal again.`;
+      });
+      buttons.append(renameButton, modeButton, releaseButton); card.append(title, detail, rename, buttons);
+      return card;
+    }));
+  }
+  function openAnimals() { openUtilityDialog('animals-dialog', () => { renderAnimals(); $('animals-message').textContent = ''; }); }
+  $('animals-toggle').addEventListener('click', openAnimals);
+  $('feed-form').addEventListener('submit', event => {
+    event.preventDefault();
+    petAction(animals.befriend(player, $('animal-name').value), pet => `${pet.name} munched the treat and is now your friend!${ANIMAL_SPECIES[pet.species].rideable ? ' Stand beside it and tap Ride horse (E).' : ''}`);
+  });
+  function mountHorse(horse) {
+    const result = animals.mount(horse.id);
+    if (result.error) { toast(result.error); return; }
+    ridingId = horse.id; builder.flying = false;
+    velocity = 0; grounded = false; releaseInput(); updateFlightUI(); snapshotAnimals(); markDirty();
+    audio.play('friend');
+    toast(touch ? `Riding ${horse.name}! Joystick up to gallop, left/right to turn. Hold STOP to halt. Tap Dismount to hop off.` : `Riding ${horse.name}! W/S to go, A/D to turn, Space to stop. E hops off.`);
+  }
+  function dismountHorse() {
+    const horse = animals.get(ridingId);
+    if (!horse) { ridingId = null; updateFlightUI(); return; }
+    const exit = findDismount(world, horse, player, candidate => vehicles.playerCollides(candidate));
+    if (!exit) { toast('There is no clear spot to hop off. Ride somewhere more open first.'); return; }
+    animals.dismount();
+    player = exit; ridingId = null; velocity = 0; grounded = false;
+    releaseInput(); updateFlightUI(); snapshotAnimals(); markDirty();
+    toast(`You hopped off ${horse.name}.`);
+  }
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       playing = resumeAfterUtility; resumeAfterUtility = false;
@@ -702,14 +783,15 @@ async function start() {
   function updateFlightUI() {
     $('flight-toggle').setAttribute('aria-pressed', String(builder.flying));
     $('flight-toggle').textContent = builder.flying ? 'Fly: on' : 'Fly: off';
-    $('flight-toggle').disabled = Boolean(drivingId);
-    $('jump').setAttribute('aria-label', drivingId ? 'Hold to brake' : builder.flying ? 'Rise one block' : 'Jump');
-    $('jump').querySelector('small').textContent = drivingId ? 'BRAKE' : builder.flying ? 'UP' : 'JUMP';
+    $('flight-toggle').disabled = Boolean(drivingId || ridingId);
+    $('jump').setAttribute('aria-label', drivingId ? 'Hold to brake' : ridingId ? 'Hold to stop the horse' : builder.flying ? 'Rise one block' : 'Jump');
+    $('jump').querySelector('small').textContent = drivingId ? 'BRAKE' : ridingId ? 'STOP' : builder.flying ? 'UP' : 'JUMP';
     $('descend').hidden = !builder.flying;
   }
   function toggleFlight() {
     if (!playing) return;
     if (drivingId) { toast('Exit the rover before turning flight on.'); return; }
+    if (ridingId) { toast('Horses stay on the ground. Hop off before flying.'); return; }
     builder.flying = !builder.flying;
     velocity = 0; grounded = false; jumpQueued = false;
     flightY = player.y;
@@ -722,7 +804,7 @@ async function start() {
     flightY = THREE.MathUtils.clamp(flightY + direction, 1, HEIGHT + 3);
   }
   function jumpOrRise() {
-    if (drivingId) return;
+    if (drivingId || ridingId) return;
     if (builder.flying) changeHeight(1);
     else jumpQueued = true;
   }
@@ -747,7 +829,7 @@ async function start() {
       if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
       return;
     }
-    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ'].includes(event.code)) {
+    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
         if (event.code === 'KeyB') inventory.open();
@@ -755,6 +837,7 @@ async function start() {
         if (event.code === 'KeyE') useDoor();
         if (event.code === 'KeyP') openFriends();
         if (event.code === 'KeyJ') openJournal();
+        if (event.code === 'KeyH') openAnimals();
       }
       return;
     }
@@ -845,6 +928,7 @@ async function start() {
     if (!playing) return;
     if (blueprintActive) { selectBlueprintCorner(); return; }
     if (drivingId) { toast('Exit the rover to build or mine.'); return; }
+    if (ridingId) { toast('Hop off your horse to build or mine.'); return; }
     heldTool.swing();
     const hit = findTarget();
     if (!hit) { toast('Aim at a nearby block first.'); return; }
@@ -891,6 +975,7 @@ async function start() {
     if (!playing) return;
     if (blueprintActive) { selectBlueprintCorner(); return; }
     if (drivingId) { exitRover(); return; }
+    if (ridingId) { dismountHorse(); return; }
     const hit = findTarget();
     const definition = hit && BLOCKS[world.get(...hit.cell)];
     if (definition?.blast) {
@@ -925,8 +1010,11 @@ async function start() {
     }
     const gate = hit && gateInfo(world.get(...hit.cell));
     if (!definition?.door && !gate) {
+      const horse = animals.nearbyHorse(player);
+      if (horse) { mountHorse(horse); return; }
       const car = vehicles.nearby(player);
-      if (!car) { toast('Aim at a door, gate or sign, or walk near a rover.'); return; }
+      if (!car && animals.getNearby(player)) { openAnimals(); return; }
+      if (!car) { toast('Aim at a door, gate or sign, or walk near a rover or farm animal.'); return; }
       drivingId = car.id; builder.flying = false;
       velocity = 0; grounded = false; releaseInput(); updateFlightUI(); snapshotVehicles(); markDirty();
       toast(touch ? 'Joystick up/down drives; left/right steers. Hold BRAKE to stop. Tap Exit rover to leave.' : 'W/S drives, A/D steers, Space brakes. E exits.');
@@ -962,6 +1050,7 @@ async function start() {
     saveInFlight = (async () => {
       try {
         world.playState.companions = creatures.snapshot();
+        snapshotAnimals();
         snapshotVehicles();
         world.playState.factories = factories.snapshot();
         const snapshot = world.serialize(player, builder);
@@ -986,6 +1075,7 @@ async function start() {
   $('export').addEventListener('click', () => {
     try {
       world.playState.companions = creatures.snapshot();
+      snapshotAnimals();
       snapshotVehicles();
       world.playState.factories = factories.snapshot();
       const data = saveBlocked && recoverySave ? recoverySave : world.serialize(player, builder);
@@ -1077,6 +1167,7 @@ async function start() {
     world = restored.world; player = restored.player; builder = restored.builder;
     vehicles = createVehicles(scene, world, world.playState.vehicles);
     drivingId = world.playState.drivingId ?? null;
+    ridingId = world.playState.ridingId ?? null;
     factories = createFactories(scene, world, world.playState.factories);
     farming = createFarming(scene, world);
     if (collides(world, player)) player = spawn(world);
@@ -1166,6 +1257,14 @@ async function start() {
       jumpQueued = false; markDirty();
       return;
     }
+    if (ridingId) {
+      const horse = animals.ride(dt, { forward, turn: right, brake: keys.has('Space') || actionPointers.has($('jump')) },
+        candidate => vehicles.playerCollides({ x: candidate.x, y: candidate.y, z: candidate.z }));
+      if (!horse) { ridingId = null; updateFlightUI(); return; }
+      player.x = horse.x; player.y = horse.y + HORSE.rider; player.z = horse.z; player.yaw = horse.yaw;
+      jumpQueued = false; markDirty();
+      return;
+    }
     const speed = builder.flying ? 6 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 4.3;
     const dx = (Math.cos(player.yaw) * right - Math.sin(player.yaw) * forward) * speed * dt;
     const dz = (-Math.sin(player.yaw) * right - Math.cos(player.yaw) * forward) * speed * dt;
@@ -1210,14 +1309,16 @@ async function start() {
       markDirty();
       if (world.endless && Math.hypot(player.x - creatureAnchor.x, player.z - creatureAnchor.z) > 40) resetCreatures();
       creatures.update(dt, creatureTime, player);
+      animals.update(dt, creatureTime, player);
       const moving = Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) > 0.001;
       audio.step(dt, moving, grounded && !builder.flying);
       if (creatures.getNearby(player) && Math.floor(creatureTime / 12) !== Math.floor((creatureTime - dt) / 12)) audio.play('call');
       heldTool.update(dt, moving);
       camera.position.set(player.x, player.y + 1.58, player.z);
-      if (drivingId) {
-        const car = vehicles.get(drivingId), focus = new THREE.Vector3(car.x, car.y + 1.1, car.z);
-        const desired = new THREE.Vector3(car.x + Math.sin(car.yaw) * 5, car.y + 3.2, car.z + Math.cos(car.yaw) * 5);
+      const followed = drivingId ? vehicles.get(drivingId) : ridingId ? animals.get(ridingId) : null;
+      if (followed) {
+        const car = followed, lift = ridingId ? 1.9 : 1.1, focus = new THREE.Vector3(car.x, car.y + lift, car.z);
+        const desired = new THREE.Vector3(car.x + Math.sin(car.yaw) * 5, car.y + lift + 2.1, car.z + Math.cos(car.yaw) * 5);
         const direction = desired.clone().sub(focus), distance = direction.length();
         direction.normalize();
         const wall = raycast(world, focus.toArray(), direction.toArray(), distance);
@@ -1227,7 +1328,7 @@ async function start() {
       } else camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       torchLighting.update(camera.position);
       signLabels.update(camera.position);
-      target = drivingId ? null : findTarget();
+      target = drivingId || ridingId ? null : findTarget();
       blueprintPreview.visible = false;
       if (blueprintActive) {
         const origin = blueprintOrigin();
@@ -1259,12 +1360,16 @@ async function start() {
         const machine = target && BLOCKS[world.get(...target.cell)].machine;
         const crop = target && BLOCKS[world.get(...target.cell)].crop;
         const blast = target && BLOCKS[world.get(...target.cell)].blast;
-        const car = !drivingId && vehicles.nearby(player);
-        $('use-door').hidden = !drivingId && !door && !gate && !sign && !machine && !car && !crop && !blast;
-        $('use-door').textContent = drivingId ? 'Exit vehicle' : blast ? 'Preview blast' : crop ? 'Tend crop' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : 'Drive vehicle';
+        const horse = !drivingId && !ridingId && animals.nearbyHorse(player);
+        const car = !drivingId && !ridingId && vehicles.nearby(player);
+        const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
+        $('use-door').hidden = !drivingId && !ridingId && !door && !gate && !sign && !machine && !car && !crop && !blast && !horse && !farmAnimal;
+        $('use-door').textContent = drivingId ? 'Exit vehicle' : ridingId ? 'Dismount' : blast ? 'Preview blast' : crop ? 'Tend crop' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : horse ? `Ride ${horse.name}` : car ? 'Drive vehicle' : farmAnimal.isPet ? `Visit ${farmAnimal.name}` : 'Feed animal';
         const nearby = creatures.getNearby(player);
-        $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}` : '';
+        $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}`
+          : farmAnimal ? `${farmAnimal.name}${farmAnimal.isPet ? ` (${farmAnimal.species}, ${farmAnimal.mode})` : ''} · ${farmAnimal.trait}` : '';
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
+        $('animals-toggle').textContent = `Animals (${animals.snapshot().length}/${PET_LIMIT})`;
         const discovered = discoverRuin(world, player);
         if (discovered) { markDirty(); toast(`Discovered: ${discovered.name}. Added to your journal!`); audio.play('friend'); }
         const village = discoverVillage(world, player);
@@ -1289,7 +1394,7 @@ async function start() {
     clouds.position.x = Math.sin(now * 0.00002) * 4;
     previousPosition.set(player.x, player.z);
     renderer.render(scene, camera);
-    if (playing && !drivingId) {
+    if (playing && !drivingId && !ridingId) {
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(heldTool.scene, heldTool.camera);

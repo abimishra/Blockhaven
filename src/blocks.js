@@ -370,3 +370,10 @@ export function isOnLadder(world, player) {
       }
   return false;
 }
+
+export const CROP_SEEDS = {};
+for (const [kind, name, color, parts] of [
+  ['carrot', 'Carrot Seedling', '#e79542', [box(0.42, 0, 0.42, 0.58, 0.18, 0.58), box(0.2, 0.15, 0.43, 0.8, 0.25, 0.57)]],
+  ['berry', 'Berry Seedling', '#bc587f', [box(0.3, 0, 0.3, 0.7, 0.28, 0.7), box(0.2, 0.12, 0.2, 0.4, 0.35, 0.4)]],
+  ['corn', 'Corn Seedling', '#e4c45c', [box(0.45, 0, 0.45, 0.55, 0.4, 0.55), box(0.18, 0.16, 0.43, 0.82, 0.24, 0.57)]],
+]) CROP_SEEDS[kind] = add(name, color, 'Farming', 'grassTop', { crop: kind, floorSupport: true, solid: false, parts });

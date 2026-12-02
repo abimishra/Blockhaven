@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World, DOOR } from '../src/world.js';
-import { TORCH } from '../src/blocks.js';
+import { TORCH, CONVEYOR, CROP_SEEDS } from '../src/blocks.js';
 import { EditHistory } from '../src/edit-history.js';
 
 const away = { x: 30.5, y: 35, z: 30.5 };
@@ -76,4 +76,26 @@ test('failed edits roll back sparse natural terrain and do not clear redo', () =
   assert.equal(world.get(1, 25, 1), previous);
   history.redo(away);
   assert.equal(world.get(1, 25, 1), 8);
+});
+
+test('undo refuses to restore machines past the 256-machine world limit', () => {
+  const world = new World(9, { endless: true }), history = new EditHistory(world);
+  for (let i = 0; i < 256; i++) world.set(100 + (i % 16), 30, 100 + Math.floor(i / 16), CONVEYOR);
+  history.run(() => world.mine(100, 30, 100));
+  world.set(100, 30, 130, CONVEYOR);
+  assert.match(history.undo(away).error, /256-machine/);
+  assert.equal(world.get(100, 30, 100), 0);
+  world.set(100, 30, 130, 0);
+  assert.ok(history.undo(away).cells);
+  assert.equal(world.get(100, 30, 100), CONVEYOR);
+});
+
+test('undo refuses to restore crops past the 128-crop world limit', () => {
+  const world = new World(9, { endless: true }), history = new EditHistory(world);
+  for (let i = 0; i < 129; i++) world.set(100 + (i % 16), 29, 100 + Math.floor(i / 16), 2);
+  for (let i = 0; i < 128; i++) world.set(100 + (i % 16), 30, 100 + Math.floor(i / 16), CROP_SEEDS.carrot);
+  history.run(() => world.mine(100, 30, 100));
+  world.set(100, 30, 108, CROP_SEEDS.carrot);
+  assert.match(history.undo(away).error, /128-crop/);
+  assert.equal(world.get(100, 30, 100), 0);
 });

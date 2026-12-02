@@ -18,6 +18,9 @@ import { createGameAudio } from './audio.js';
 import { discoverRuin } from './discoveries.js';
 import { createLocalId } from './local-id.js';
 import { parseLibraryBackup } from './library-backup.js';
+import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
+import { createFarming } from './farming.js';
+import { CROPS, CROP_STAGES, cropStage } from './farming-state.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -120,6 +123,50 @@ async function start() {
   let vehicles = createVehicles(scene, world, world.playState.vehicles);
   let drivingId = world.playState.drivingId ?? null;
   let factories = createFactories(scene, world, world.playState.factories);
+  let farming = createFarming(scene, world);
+  history.blocksCell = (...args) => vehicles.blocksCell(...args);
+  let blueprintActive = false, blueprintCorners = [], blueprintClipboard = null, blueprintTurns = 0;
+  const blueprintPreview = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x65e5ec, depthTest: false }));
+  blueprintPreview.visible = false;
+  scene.add(blueprintPreview);
+  function blueprintOrigin() {
+    const hit = findTarget();
+    return hit && hit.cell.map((v, i) => v + hit.normal[i]);
+  }
+  function selectBlueprintCorner() {
+    const hit = findTarget();
+    if (!hit) { toast('Aim at a nearby block corner.'); return; }
+    if (blueprintCorners.length === 2) blueprintCorners = [];
+    blueprintCorners.push([...hit.cell]);
+    const bounds = blueprintCorners.length === 2 && selectionBounds(...blueprintCorners);
+    $('blueprint-status').textContent = bounds?.error || `Corners: ${blueprintCorners.map(c => c.join('/')).join(' → ')}${bounds?.size ? ` · ${bounds.size.join(' × ')} cells` : ' · Select the second corner'}.`;
+  }
+  $('blueprint-toggle').addEventListener('click', () => {
+    if (!playing || drivingId) { toast('Exit the vehicle and return to the world to use blueprints.'); return; }
+    blueprintActive = !blueprintActive;
+    $('blueprint-panel').hidden = !blueprintActive;
+    toast(blueprintActive ? 'Blueprint mode: mining/building selects corners instead. Copy, then aim at the paste origin. Clipboard is session-local.' : 'Normal building restored.');
+  });
+  $('blueprint-close').addEventListener('click', () => { blueprintActive = false; $('blueprint-panel').hidden = true; blueprintPreview.visible = false; });
+  $('blueprint-corner').addEventListener('click', selectBlueprintCorner);
+  $('blueprint-copy').addEventListener('click', () => {
+    const result = copyBlueprint(world, ...blueprintCorners);
+    if (result.error) { $('blueprint-status').textContent = result.error; return; }
+    blueprintClipboard = result; blueprintTurns = 0;
+    $('blueprint-status').textContent = `Copied ${result.cells.length} blocks. Aim at a clear destination; cyan box previews placement. Clipboard lasts this session.`;
+  });
+  $('blueprint-rotate').addEventListener('click', () => {
+    blueprintTurns = (blueprintTurns + 1) % 4;
+    $('blueprint-status').textContent = `Rotation ${blueprintTurns * 90}°. Supports, signs and door pairs rotate with the blocks.`;
+  });
+  $('blueprint-paste').addEventListener('click', () => {
+    if (!playing || !blueprintActive) return;
+    const result = history.run(() => pasteBlueprint(world, blueprintClipboard, blueprintOrigin(), blueprintTurns, player, {
+      blocksCell: (...args) => vehicles.blocksCell(...args), machineCount: factories.snapshot().machines.length,
+    }));
+    $('blueprint-status').textContent = result.error || `Pasted ${result.cells.length} blocks as one undo action.`;
+    if (result.cells) { rebuildCells(result.cells); audio.play('build'); }
+  });
   const faces = [
     { n: [1, 0, 0], v: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
     { n: [-1, 0, 0], v: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
@@ -232,6 +279,7 @@ async function start() {
     torchLighting.refresh(world);
     signLabels.refresh(world);
     factories.refresh();
+    farming.refresh();
     const affected = new Set();
     for (const [x, y, z] of cells) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (world.inBounds(x + dx, y, z + dz)) affected.add(`${Math.floor((x + dx) / CHUNK)},${Math.floor((z + dz) / CHUNK)}`);
@@ -355,7 +403,7 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog']) if ($(id).open) $(id).close();
     inventory.close();
     playing = false;
     audio.suspend();
@@ -476,7 +524,7 @@ async function start() {
   }
   function openFriends() { openUtilityDialog('friends-dialog', () => { renderFriends(); $('friends-message').textContent = ''; }); }
   $('friends-toggle').addEventListener('click', openFriends);
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       playing = resumeAfterUtility; resumeAfterUtility = false;
@@ -571,6 +619,22 @@ async function start() {
     $('factory-collection').textContent = `Collected in this world: ${collected.length ? collected.map(([id, count]) => `${BLOCKS[id].name} ${count}`).join(' / ') : 'nothing yet'}.`;
   }
   $('factory-toggle').addEventListener('click', () => { factoryCell = null; openUtilityDialog('factory-dialog', renderFactory); });
+  let farmCell = null;
+  function renderFarm() {
+    const crop = farmCell && farming.inspect(...farmCell);
+    $('farm-status').textContent = crop ? `${BLOCKS[world.get(...farmCell)].name}: ${CROP_STAGES[cropStage(crop)]} (stage ${cropStage(crop) + 1}/3, ${Math.floor(crop.growth / CROPS[crop.kind].seconds * 100)}% grown) · ${crop.watered ? 'watered' : 'needs water'}.` : 'Aim at a planted crop and tap Tend crop (or E).';
+    $('farm-water').disabled = !crop || crop.watered;
+    $('farm-harvest').disabled = !crop || crop.growth < CROPS[crop.kind].seconds;
+    $('farm-collection').textContent = `Saved harvests: ${world.playState.farming.collected.map(([kind, count]) => `${CROPS[kind].harvest} ${count}`).join(' / ') || 'none yet'}.`;
+  }
+  $('farm-toggle').addEventListener('click', () => { farmCell = null; openUtilityDialog('farm-dialog', renderFarm); });
+  for (const action of ['water', 'harvest']) $(`farm-${action}`).addEventListener('click', () => {
+    if (!farmCell) return;
+    const result = farming[action](...farmCell);
+    $('farm-message').textContent = result.error || result.message;
+    if (!result.error) { farming.refresh(); markDirty(); save(); }
+    renderFarm();
+  });
   $('factory-resource').addEventListener('change', event => {
     const result = factories.setResource(...factoryCell, Number(event.target.value));
     if (result.error) { $('factory-message').textContent = result.error; return; }
@@ -720,6 +784,7 @@ async function start() {
   }
   function interact(build) {
     if (!playing) return;
+    if (blueprintActive) { selectBlueprintCorner(); return; }
     if (drivingId) { toast('Exit the rover to build or mine.'); return; }
     heldTool.swing();
     const hit = findTarget();
@@ -764,9 +829,15 @@ async function start() {
   }
   function useDoor() {
     if (!playing) return;
+    if (blueprintActive) { selectBlueprintCorner(); return; }
     if (drivingId) { exitRover(); return; }
     const hit = findTarget();
     const definition = hit && BLOCKS[world.get(...hit.cell)];
+    if (definition?.crop) {
+      farmCell = [...hit.cell];
+      openUtilityDialog('farm-dialog', () => { renderFarm(); $('farm-message').textContent = ''; });
+      return;
+    }
     if (definition?.machine) {
       factoryCell = [...hit.cell];
       openUtilityDialog('factory-dialog', () => { renderFactory(); $('factory-message').textContent = ''; });
@@ -915,15 +986,18 @@ async function start() {
   function adoptWorld(record, restored) {
     vehicles.dispose();
     factories.dispose();
+    farming.dispose();
     world = restored.world; player = restored.player; builder = restored.builder;
     vehicles = createVehicles(scene, world, world.playState.vehicles);
     drivingId = world.playState.drivingId ?? null;
     factories = createFactories(scene, world, world.playState.factories);
+    farming = createFarming(scene, world);
     if (collides(world, player)) player = spawn(world);
     activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
     selected = builder.slots[builder.active]; flightY = player.y;
     velocity = 0; grounded = false; saveBlocked = false; dirty = false;
-    history = new EditHistory(world); updateHistoryUI();
+    history = new EditHistory(world, 100, (...args) => vehicles.blocksCell(...args)); updateHistoryUI();
+    blueprintCorners = []; blueprintActive = false; $('blueprint-panel').hidden = true;
     syncTimePicker();
     renderHotbar(); inventory.select(selected); updateFlightUI();
     $('world-name').textContent = activeWorldName;
@@ -1041,6 +1115,7 @@ async function start() {
       if (world.endless && world.chunks.size > 128) world.trimChunks(player.x, player.z, 4);
       creatureTime += dt;
       factories.update(dt);
+      if (farming.update(dt)) markDirty();
       world.playState.time = (world.playState.time + dt) % DAY_LENGTH;
       markDirty();
       if (world.endless && Math.hypot(player.x - creatureAnchor.x, player.z - creatureAnchor.z) > 40) resetCreatures();
@@ -1063,6 +1138,17 @@ async function start() {
       torchLighting.update(camera.position);
       signLabels.update(camera.position);
       target = drivingId ? null : findTarget();
+      blueprintPreview.visible = false;
+      if (blueprintActive) {
+        const origin = blueprintOrigin();
+        const bounds = blueprintClipboard && origin ? { min: origin, size: blueprintPlacement(blueprintClipboard, origin, blueprintTurns).size }
+          : blueprintCorners.length === 2 ? selectionBounds(...blueprintCorners) : null;
+        if (bounds && !bounds.error) {
+          blueprintPreview.visible = true;
+          blueprintPreview.position.set(...bounds.min.map((v, i) => v + bounds.size[i] / 2));
+          blueprintPreview.scale.set(...bounds.size);
+        }
+      }
       selection.visible = Boolean(target);
       if (target) {
         const bounds = blockBounds(world.get(...target.cell));
@@ -1081,9 +1167,10 @@ async function start() {
         const gate = target && gateInfo(world.get(...target.cell));
         const sign = target && BLOCKS[world.get(...target.cell)].sign;
         const machine = target && BLOCKS[world.get(...target.cell)].machine;
+        const crop = target && BLOCKS[world.get(...target.cell)].crop;
         const car = !drivingId && vehicles.nearby(player);
-        $('use-door').hidden = !drivingId && !door && !gate && !sign && !machine && !car;
-        $('use-door').textContent = drivingId ? 'Exit rover' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : 'Drive rover';
+        $('use-door').hidden = !drivingId && !door && !gate && !sign && !machine && !car && !crop;
+        $('use-door').textContent = drivingId ? 'Exit rover' : crop ? 'Tend crop' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : 'Drive rover';
         const nearby = creatures.getNearby(player);
         $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}` : '';
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
@@ -1093,7 +1180,7 @@ async function start() {
         hudTick = now;
       }
     } else {
-      accumulator = 0; selection.visible = false;
+      accumulator = 0; selection.visible = false; blueprintPreview.visible = false;
       if (!started && !world.endless) {
         camera.position.set(49 + Math.sin(now * 0.000035) * 3, 26, 51);
         camera.lookAt(29, 8, 25);

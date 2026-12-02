@@ -24,11 +24,12 @@
       <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small></div>
       <div id="creature-label" role="status"></div>
-      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Rovers</button><button id="factory-toggle">Factories</button>            <button id="blueprint-toggle">Blueprints</button><button id="farm-toggle">Farming</button></div>
+      <div class="utility-bar"><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Vehicles</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints (G)</button><button id="farm-toggle">Farming</button></div>
       <section id="blueprint-panel" hidden aria-label="Blueprint tools">
-        <p id="blueprint-status" role="status">Aim at two block corners. Maximum 4096 cells / 32 per side. Clipboard lasts this session only.</p>
-        <button id="blueprint-corner">Select aimed corner</button><button id="blueprint-copy">Copy selection</button>
-        <button id="blueprint-rotate">Rotate 90°</button><button id="blueprint-paste">Paste at preview</button><button id="blueprint-close">Finish</button>
+        <p>Maximum 4096 selected cells / 32 per side. Clipboard is session-local, never the system clipboard. G toggles this safe selection mode; mine/build cannot change blocks while selecting.</p>
+        <p id="blueprint-status" role="status">Aim at two block corners, then copy and aim at a clear paste origin.</p>
+        <button id="blueprint-corner">Select corner (X)</button><button id="blueprint-copy">Copy (C)</button>
+        <button id="blueprint-rotate">Rotate 90° (R)</button><button id="blueprint-paste">Paste (V)</button><button id="blueprint-close">Finish (G)</button>
       </section>
       <div id="look-zone" aria-label="Drag to look around"></div>
       <div id="joystick" aria-label="Drag to move"><div id="stick"></div></div>
@@ -78,6 +79,7 @@
     </dialog>
     <dialog id="journal-dialog" class="play-dialog" aria-labelledby="journal-title">
       <h2 id="journal-title">Exploration journal</h2>
+      <p>New worlds include shallow reed wetlands, layered redrock mesas and peaceful editable villages with cottages and markets. Approach a village to record its name and coordinates. Existing worlds keep their original terrain; make a new world for these places. No portals or combat.</p>
       <p id="discovery-count"></p>
       <p id="journal-hint"></p>
       <p>Recent discoveries, newest first. Repair, rebuild or mine any ruin.</p>

@@ -1,8 +1,8 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 509 materials, objects and resources, copy and rotate
-structures, tend peaceful gardens, drive city rovers,
+endless terrain, build with 513 materials, objects and resources, copy and rotate
+structures, tend peaceful gardens, drive three vehicle types,
 create resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
 building offline through peaceful days and starry nights.
@@ -32,12 +32,12 @@ Opening the menu or inventory pauses movement and wildlife.
 
 ## What you can do
 
-- Explore streamed forest, meadow, desert and snowy mountain regions, with hills,
-  beaches, trees and connected caves.
-- Build and mine freely with 509 inventory choices, eight quick slots, searchable
+- Explore streamed forest, meadow, desert, snowy mountains, wetlands and mesas,
+  with hills, beaches, trees, caves and editable villages in new worlds.
+- Build and mine freely with 513 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
-  drive up to four saved rovers per world.
+  drive rovers, trail buggies and delivery trucks, with four vehicles per world.
 - Copy and rotate structures with a bounded blueprint clipboard and atomic Undo.
 - Plant, water and harvest carrots, berries and corn; keep a saved harvest tally.
 - Connect generators, extractors, straight/corner/splitter conveyors, processors
@@ -163,7 +163,7 @@ Keyboard shortcuts remain available with either layout.
 | Enter / exit nearby rover | Drive rover / Exit rover | E |
 | Drive / reverse / steer | Left thumbstick | W/S or up/down; A/D or left/right |
 | Brake while driving | Hold BRAKE | Hold Space |
-| Manage parked rovers | Rovers button | Rovers button |
+| Manage parked vehicles | Vehicles button | Vehicles button |
 | View production collection | Factories button | Factories button |
 | Blueprint mode | Blueprints button | G |
 | Select / copy / rotate / paste blueprint | Blueprint panel buttons | X / C / R / V while blueprint mode is on |
@@ -219,14 +219,14 @@ The original palette remains available alongside the expanded catalog:
 | Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
 | Lighting | Torch |
 
-The expanded inventory has **509 selectable choices** across 25 categories.
+The expanded inventory has **513 selectable choices** across 25 categories.
 Hidden facing/open-state variants do not inflate that count. Search any of these
 names or category labels; color and material families below expand to each named
 variant:
 
 | Category | Choices | Full catalog / families |
 | --- | ---: | --- |
-| Nature | 5 | Grass, Leaves, Snow, Flower Meadow, Hedge |
+| Nature | 7 | Grass, Leaves, Snow, Flower Meadow, Hedge, Wetland Water, Wetland Reeds |
 | Terrain | 16 | Earth, Sand, Red Sand, Gravel, Peat, Silt, Red Clay, White Clay, Volcanic Ash, Coarse Sand, River Pebbles, Dry Soil, Compost, Garden Soil, Moss Carpet, Alpine Turf |
 | Stone | 40 | Original eight listed above; Granite, Diorite, Gabbro, Travertine, Onyx, Quartzite, Soapstone, Pumice, Tuff, Chalk, Schist, Gneiss, Porphyry, Blue Limestone, Red Granite and Serpentine, each raw and Polished |
 | Wood | 41 | Original five; Cedar, Willow, Walnut, Maple, Pine, Cherry, Ash, Teak, Elm, Cypress, Rosewood and Bamboo, each as Log, Boards and Post |
@@ -239,7 +239,7 @@ variant:
 | Furniture | 70 | Oak Table, Oak Chair, Camp Bed, Library Bookcase; Table, Chair and Bookcase in each of the 12 woods; Floor Cushion in each of the 16 colors; Writing Desk, Linen Sofa, Kitchen Cabinet, Ceramic Sink, Artist Easel, Standing Clock, Coat Rack, Shop Counter, Cooking Range, Courtyard Fountain, Display Pedestal, Shipping Crate, Loading Pallet, Workshop Bench |
 | Signs | 1 | Standing Sign |
 | Access | 2 | Wall Ladder, Garden Gate |
-| Vehicles | 1 | Rover Kit |
+| Vehicles | 3 | Rover Kit, Trail Buggy Kit, Delivery Truck Kit |
 | Factory | 7 | Generator, Extractor, Conveyor, Conveyor Corner, Conveyor Splitter, Processor, Storage Bin |
 | Resources | 21 | Iron Ore, Rough Crystal, Copper Ore, Gold Ore, Coal Seam, Sulfur Ore, Tin Ore, Zinc Ore, Ruby Matrix, Sapphire Matrix, Jade, Citrine, Rose Quartz, Obsidian, Salt Crystal, Lapis, Malachite, Factory Clay, Glazed Pottery, Raw Copper Ore, Copper Sheet |
 | Farming | 3 | Carrot Seedling, Berry Seedling, Corn Seedling |
@@ -312,7 +312,8 @@ their actual open/closed geometry for collision. A gate cannot close through you
 1. Make a flat road at least three blocks wide. For a flush road, mine the surface
    layer and replace it with road materials; laying full road blocks *above* the
    ground makes a one-block ledge. Add lane markings, sidewalks and street details.
-2. Select **Rover Kit** from Blocks. Aim at a clear road surface a few blocks away
+2. Select **Rover Kit**, **Trail Buggy Kit** or **Delivery Truck Kit** from Blocks.
+   Aim at a clear road surface a few blocks away
    and Build once. Leave about three blocks of width and three blocks of headroom.
 3. Walk within four blocks and tap **Drive rover**, or press **E**. Flight switches
    off while seated. The camera follows from behind.
@@ -320,8 +321,17 @@ their actual open/closed geometry for collision. A gate cannot close through you
    On desktop, use W/S and A/D, or the arrow keys. You need some speed to turn.
 5. Hold **BRAKE** or Space to stop. Tap **Exit rover** or press E to get out.
    If the exit is obstructed, move to a clearer area first.
-6. Open **Rovers** to find parked cars by coordinates. Walk within five blocks of
-   an empty rover to remove it. There are four rover slots per world.
+6. Open **Vehicles** to find parked vehicles by coordinates. Walk within five blocks
+   of an empty vehicle to remove it. There are four shared vehicle slots per world.
+
+| Vehicle | Maximum forward speed | Character |
+| --- | ---: | --- |
+| Rover | 7 blocks/second | Balanced everyday road vehicle |
+| Trail Buggy | 9 blocks/second | Smaller footprint, quicker steering |
+| Delivery Truck | 5 blocks/second | Longer/wider footprint, slower acceleration and turning |
+
+Make truck garages and bends wider than buggy routes. A truck's cargo body is
+visual; it does not carry factory resources or passengers.
 
 Rovers respect terrain, walls and each other; shallow steps are possible but
 full-block walls are not ramps. Do not expect race-car physics or NPC traffic.
@@ -462,10 +472,10 @@ Endless JSON exports use a new version and cannot load in older game versions.
 
 ### Find ruins and keep an exploration journal
 
-**Create a new world for ruins.** Existing endless worlds keep terrain revision 1,
-and original finite islands keep their old generator. They still get day/night,
+**Create a new world for new terrain.** Existing endless worlds keep their saved
+terrain revision (1, 2 or 3), and finite islands keep their old generator. They still get day/night,
 sound, undo and companions; upgrading never inserts a ruin into an existing build.
-New endless worlds use terrain revision 2.
+New endless worlds use terrain revision 3, which also adds villages and two biomes.
 
 1. Pause and choose **New world**. Name it, enter, then tap **Journal** (or **J**).
 2. Read the nearby landmark hint. It gives X and Z coordinates; the HUD shows
@@ -485,6 +495,23 @@ revealing new landmarks. They contain decorative materials, not loot chests,
 enemies or quests. The journal saves per world, travels in exports and shows the
 latest 50 entries; it retains the latest 10,000 discoveries. Menu/dialog time does
 not advance the game. Existing-world journals explain how to start a ruin world.
+
+### Wetlands, mesas and peaceful villages
+
+New revision-three worlds add **Reed wetlands**, with low wet ground, decorative
+water and reeds, and **Redrock mesas**, with layered red/cream rock plateaus.
+Wetland Water does not flow and does not introduce swimming or drowning.
+
+The journal also hints at seeded villages. Approach their centers near ground
+level to record them, then explore their paths and editable buildings:
+**Reedbank**, **Clayridge**, **Snowbell**, **Sunshade** and **Willowcross** vary with
+the surrounding biome. These are original village structures, not trading NPCs
+or protected settlements. Friendly wildlife can roam nearby; there are no enemies.
+Repair a village, connect it to your roads, or use blueprints to extend it.
+
+Villages and new biomes appear only in worlds using terrain revision three.
+Old worlds are not upgraded or overwritten: create a new world to explore the
+new terrain, and keep old builds in their original saved worlds.
 
 ## Friendly wildlife
 

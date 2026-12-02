@@ -1,5 +1,6 @@
-// Saved worlds pin their revision; ruins must never appear in older builds.
-export const TERRAIN_VERSION = 2;
+import { SHALLOW_WATER, REEDS, doorId, TABLE, BED, LANTERN } from './blocks.js';
+// Saved worlds pin their revision; new nature/structures never enter older builds.
+export const TERRAIN_VERSION = 3;
 export const COORD_LIMIT = 1_000_000;
 export const CHUNK_LIMIT = 128;
 const WIDTH = 16, HEIGHT = 40;
@@ -20,18 +21,27 @@ function noise(seed, x, z, scale) {
     mix(hash(seed, ix, iz + 1), hash(seed, ix + 1, iz + 1), u), v);
 }
 
-export function terrainColumn(seed, x, z) {
+export function terrainColumn(seed, x, z, revision = 1) {
   const temperature = noise(seed ^ 0x712ab, x, z, 220);
   const moisture = noise(seed ^ 0x9fe12, x, z, 170);
   const cold = Math.max(0, (0.4 - temperature) / 0.4);
-  const biome = temperature < 0.32 ? 'Snowy mountains' :
+  let biome = temperature < 0.32 ? 'Snowy mountains' :
     temperature > 0.62 && moisture < 0.52 ? 'Desert' : moisture > 0.5 ? 'Forest' : 'Meadow';
   const hills = noise(seed ^ 0x421ff, x, z, 65);
   let height = 6 + hills * 12 + cold * (7 + noise(seed, x, z, 42) * 13);
   // A tree-free, cave-free clearing protects the default spawn for every seed.
   const distance = Math.hypot(x - 32, z - 32);
+  if (revision >= 3 && distance > 24) {
+    if (moisture > 0.66 && temperature > 0.35) {
+      biome = 'Reed wetlands';
+      if (!Number.isFinite(caveFloor(x, z))) height = 7 + noise(seed ^ 0x77ac, x, z, 28) * 3;
+    } else if (temperature > 0.6 && moisture < 0.44) {
+      biome = 'Redrock mesas';
+      if (!Number.isFinite(caveFloor(x, z))) height = 10 + Math.floor(hills * 5) * 3;
+    }
+  }
   height = Math.floor(mix(12, height, smooth(Math.min(1, Math.max(0, (distance - 12) / 12)))));
-  const top = height <= 7 || biome === 'Desert' ? 4 :
+  const top = biome === 'Reed wetlands' ? 2 : biome === 'Redrock mesas' ? 17 : height <= 7 || biome === 'Desert' ? 4 :
     biome === 'Snowy mountains' ? 19 : biome === 'Meadow' ? 33 : 1;
   return { height, top, biome };
 }
@@ -98,7 +108,7 @@ function buildRuin(site, put) {
 }
 
 export function generateChunk(seed, cx, cz, revision = 1) {
-  const blocks = new Uint8Array(WIDTH * WIDTH * HEIGHT);
+  const blocks = revision >= 3 ? new Uint16Array(WIDTH * WIDTH * HEIGHT) : new Uint8Array(WIDTH * WIDTH * HEIGHT);
   const index = (x, y, z) => x + WIDTH * (z + WIDTH * y);
   const put = (x, y, z, id, onlyAir = false) => {
     x -= cx * WIDTH; z -= cz * WIDTH;
@@ -108,18 +118,23 @@ export function generateChunk(seed, cx, cz, revision = 1) {
   };
   for (let x = 0; x < WIDTH; x++) for (let z = 0; z < WIDTH; z++) {
     const wx = cx * WIDTH + x, wz = cz * WIDTH + z;
-    const { height, top } = terrainColumn(seed, wx, wz);
+    const { height, top, biome } = terrainColumn(seed, wx, wz, revision);
     const floor = caveFloor(wx, wz);
     for (let y = 0; y <= height; y++) {
       blocks[index(x, y, z)] = y > 0 && y >= floor && y < floor + 4 ? 0 :
-        y === height ? top : y >= height - 3 ? (top === 4 ? 4 : 2) : 3;
+        y === height ? top : biome === 'Redrock mesas' && y > 5 ? (y % 6 < 3 ? 27 : 16) : y >= height - 3 ? (top === 4 ? 4 : 2) : 3;
+    }
+    if (revision >= 3 && biome === 'Reed wetlands') {
+      if (height === 7 && !Number.isFinite(floor)) put(wx, 8, wz, SHALLOW_WATER);
+      else if (!Number.isFinite(floor) && hash(seed ^ 0xdea1, wx, wz) < 0.12) put(wx, height + 1, wz, REEDS);
     }
   }
   // Anchor trees in world coordinates with a halo so chunk edges cannot clip them.
   for (let x = cx * WIDTH - 2; x < (cx + 1) * WIDTH + 2; x++)
     for (let z = cz * WIDTH - 2; z < (cz + 1) * WIDTH + 2; z++) {
-      const { height, biome, top } = terrainColumn(seed, x, z);
+      const { height, biome, top } = terrainColumn(seed, x, z, revision);
       if (Math.hypot(x - 32, z - 32) < 14 || top === 4 || top === 19 ||
+          biome === 'Redrock mesas' || biome === 'Reed wetlands' ||
           hash(seed ^ 0x27da, x, z) > (biome === 'Forest' ? 0.025 : 0.003) ||
           Number.isFinite(caveFloor(x, z))) continue;
       const crown = height + 4;
@@ -135,5 +150,62 @@ export function generateChunk(seed, cx, cz, revision = 1) {
     if (site.x + 5 >= cx * WIDTH && site.x - 5 < (cx + 1) * WIDTH &&
         site.z + 5 >= cz * WIDTH && site.z - 5 < (cz + 1) * WIDTH) buildRuin(site, put);
   }
+  if (revision >= 3) {
+    const site = villageSite(seed, Math.floor(cx * WIDTH / 256), Math.floor(cz * WIDTH / 256));
+    if (site.x + 13 >= cx * WIDTH && site.x - 13 < (cx + 1) * WIDTH &&
+        site.z + 13 >= cz * WIDTH && site.z - 13 < (cz + 1) * WIDTH) buildVillage(site, put);
+  }
   return blocks;
+}
+
+export function villageSite(seed, rx, rz) {
+  // Keep the entire platform away from the existing orthogonal cave galleries.
+  const x = rx * 256 + (hash(seed ^ 0xab23, rx, rz) < 0.5 ? 64 : 192) + Math.floor(hash(seed ^ 0xbc34, rx, rz) * 25) - 12;
+  const rawZ = rz * 256 + 96 + hash(seed ^ 0xcb65, rx, rz) * 64;
+  const z = Math.round(rawZ / 96) * 96 + Math.floor(hash(seed ^ 0xdc76, rx, rz) * 25) - 12;
+  const { biome } = terrainColumn(seed, x, z, 3);
+  const y = Math.min(30, Math.max(...[[-13, -13], [-13, 13], [13, -13], [13, 13], [0, 0]].map(([dx, dz]) => terrainColumn(seed, x + dx, z + dz, 3).height)) + 1);
+  const wet = biome === 'Reed wetlands', mesa = biome === 'Redrock mesas';
+  return { id: `v:${rx},${rz}`, x, y, z, biome,
+    name: wet ? 'Reedbank village' : mesa ? 'Clayridge village' : biome === 'Snowy mountains' ? 'Snowbell village' : biome === 'Desert' ? 'Sunshade village' : 'Willowcross village',
+    wall: wet ? 11 : mesa ? 27 : biome === 'Snowy mountains' ? 25 : 9,
+    roof: mesa ? 16 : wet ? 10 : 26,
+  };
+}
+export function nearbyVillages(seed, x, z) {
+  const rx = Math.floor(x / 256), rz = Math.floor(z / 256), sites = [];
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    const site = villageSite(seed, rx + dx, rz + dz);
+    if (Math.abs(site.x) < COORD_LIMIT - 14 && Math.abs(site.z) < COORD_LIMIT - 14) sites.push(site);
+  }
+  return sites.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+}
+function buildVillage(site, put) {
+  const { x, y, z, wall, roof } = site;
+  for (let dx = -13; dx <= 13; dx++) for (let dz = -13; dz <= 13; dz++) {
+    for (let h = y + 1; h < HEIGHT; h++) put(x + dx, h, z + dz, 0);
+    for (let h = y - 3; h <= y; h++) put(x + dx, h, z + dz, h === y ? 1 : 2);
+    if (Math.abs(dx) <= 1 || Math.abs(dz) <= 1 || [-3, 9].includes(dz) && Math.abs(dx) < 10) put(x + dx, y, z + dz, 58);
+  }
+  for (const [ox, oz] of [[-9, -9], [4, -9], [-9, 3], [4, 3]]) {
+    for (let dx = 0; dx < 5; dx++) for (let dz = 0; dz < 5; dz++) {
+      put(x + ox + dx, y, z + oz + dz, 9);
+      const edge = dx === 0 || dx === 4 || dz === 0 || dz === 4;
+      for (let dy = 1; dy <= 3; dy++) if (edge) put(x + ox + dx, y + dy, z + oz + dz, dy === 2 && dx === 0 && dz === 2 ? 21 : wall);
+      put(x + ox + dx, y + 4, z + oz + dz, roof);
+      if (dx >= 1 && dx <= 3) put(x + ox + dx, y + 5, z + oz + dz, roof);
+    }
+    const doorX = x + ox + 2, doorZ = z + oz + 4;
+    put(doorX, y + 1, doorZ, doorId(2));
+    put(doorX, y + 2, doorZ, doorId(2, false, true));
+    put(doorX, y, doorZ + 1, 58);
+    put(x + ox + 1, y + 1, z + oz + 1, BED);
+    put(x + ox + 3, y + 1, z + oz + 1, TABLE);
+  }
+  // Open-sided market pavilion in the crossroad, not an impassable central wall.
+  for (const dx of [-2, 2]) for (const dz of [-2, 2]) {
+    for (let dy = 1; dy <= 3; dy++) put(x + dx, y + dy, z + dz, 5);
+    put(x + dx, y + 4, z + dz, LANTERN);
+  }
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) put(x + dx, y + 5, z + dz, roof);
 }

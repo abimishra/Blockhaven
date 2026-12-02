@@ -32,7 +32,7 @@ test('500 distinct usable choices cover materials, structural shapes and city ob
   assert.ok(new Set(choices.map(b => b.texture)).size >= 25);
   for (const { id, spawnVehicle } of choices) {
     const parts = blockShapes(id);
-    if (spawnVehicle) { assert.equal(id, ROVER_KIT); assert.equal(parts.length, 0); continue; }
+    if (spawnVehicle) { assert.equal(parts.length, 0); continue; }
     assert.ok(parts.length > 0, BLOCKS[id].name);
     for (const { min, max } of parts) for (let axis = 0; axis < 3; axis++) {
       assert.ok(min[axis] >= 0 && max[axis] <= 1 && min[axis] < max[axis], `${BLOCKS[id].name} stays inside its cell`);

@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import { BLOCKS, blockShapes } from './blocks.js';
 import { collides } from './world.js';
-import { restoreVehicles, VEHICLE_LIMIT, VEHICLE_COLORS } from './vehicle-state.js';
+import { restoreVehicles, VEHICLE_LIMIT, VEHICLE_COLORS, VEHICLE_TYPES } from './vehicle-state.js';
 
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const approach = (value, target, amount) => value + clamp(target - value, -amount, amount);
-const HEIGHT = 2.1;
+const specification = car => VEHICLE_TYPES[car.type ?? 'rover'];
 
-function bounds(car) {
+export function vehicleBounds(car) {
   const c = Math.abs(Math.cos(car.yaw)), s = Math.abs(Math.sin(car.yaw));
-  return { x: 0.6 * c + 1.05 * s, z: 0.6 * s + 1.05 * c };
+  const { halfWidth: w, halfLength: l, height } = specification(car);
+  return { x: w * c + l * s, z: w * s + l * c, height };
 }
+const bounds = vehicleBounds;
 
 export function vehicleCollides(world, car) {
   const radius = bounds(car);
@@ -18,13 +20,13 @@ export function vehicleCollides(world, car) {
       !world.inBounds(Math.floor(car.x + radius.x), 1, Math.floor(car.z + radius.z))) return true;
   for (let x = Math.floor(car.x - radius.x); x <= Math.floor(car.x + radius.x); x++)
     for (let z = Math.floor(car.z - radius.z); z <= Math.floor(car.z + radius.z); z++)
-      for (let y = Math.floor(car.y); y <= Math.floor(car.y + HEIGHT); y++) {
+      for (let y = Math.floor(car.y); y <= Math.floor(car.y + radius.height); y++) {
         const block = world.get(x, y, z);
         if (!block || BLOCKS[block].solid === false) continue;
         if (blockShapes(block, world, x, y, z).some(shape =>
           x + shape.min[0] < car.x + radius.x && x + shape.max[0] > car.x - radius.x &&
           z + shape.min[2] < car.z + radius.z && z + shape.max[2] > car.z - radius.z &&
-          y + shape.min[1] < car.y + HEIGHT && y + shape.max[1] > car.y + 0.001)) return true;
+          y + shape.min[1] < car.y + radius.height && y + shape.max[1] > car.y + 0.001)) return true;
       }
   return false;
 }
@@ -32,16 +34,22 @@ export function vehicleCollides(world, car) {
 function carsOverlap(a, b) {
   const first = bounds(a), second = bounds(b);
   return Math.abs(a.x - b.x) < first.x + second.x && Math.abs(a.z - b.z) < first.z + second.z &&
-    a.y < b.y + 1.45 && a.y + 1.45 > b.y;
+    a.y < b.y + second.height && a.y + first.height > b.y;
 }
 
 export function moveVehicle(world, car, input, dt, otherCars = []) {
+  if (!Number.isFinite(dt) || dt <= 0) return;
+  const steps = Math.ceil(Math.min(dt, 0.25) / (1 / 60));
+  for (let i = 0; i < steps; i++) moveVehicleStep(world, car, input, Math.min(dt, 0.25) / steps, otherCars);
+}
+function moveVehicleStep(world, car, input, dt, otherCars) {
+  const spec = specification(car);
   const blocked = () => vehicleCollides(world, car) || otherCars.some(other => other !== car && carsOverlap(car, other));
   const throttle = clamp(input.forward, -1, 1), steering = clamp(input.turn, -1, 1);
-  const targetSpeed = input.brake ? 0 : throttle * (throttle >= 0 ? 7 : 3);
-  car.speed = approach(car.speed ?? 0, targetSpeed, (input.brake ? 15 : throttle ? 5 : 3.5) * dt);
+  const targetSpeed = input.brake ? 0 : throttle * (throttle >= 0 ? spec.speed : Math.min(3, spec.speed * 0.45));
+  car.speed = approach(car.speed ?? 0, targetSpeed, (input.brake ? 15 : throttle ? spec.acceleration : 3.5) * dt);
   const previousYaw = car.yaw;
-  car.yaw = (car.yaw - steering * Math.min(Math.abs(car.speed) / 2, 1) * Math.sign(car.speed) * 1.6 * dt) % (Math.PI * 2);
+  car.yaw = (car.yaw - steering * Math.min(Math.abs(car.speed) / 2, 1) * Math.sign(car.speed) * spec.steering * (1 - 0.3 * Math.abs(car.speed) / spec.speed) * dt) % (Math.PI * 2);
   if (blocked()) car.yaw = previousYaw;
   const dx = -Math.sin(car.yaw) * car.speed * dt, dz = -Math.cos(car.yaw) * car.speed * dt;
   for (const [axis, delta] of [['x', dx], ['z', dz]]) {
@@ -68,8 +76,9 @@ export function moveVehicle(world, car, input, dt, otherCars = []) {
 
 export function findVehicleExit(world, car, player, blocked = () => false) {
   for (const [side, forward] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
-    const x = car.x + (Math.cos(car.yaw) * side - Math.sin(car.yaw) * forward) * 2.4;
-    const z = car.z + (-Math.sin(car.yaw) * side - Math.cos(car.yaw) * forward) * 2.4;
+    const distance = Math.max(2.4, (side ? specification(car).halfWidth : specification(car).halfLength) + 1);
+    const x = car.x + (Math.cos(car.yaw) * side - Math.sin(car.yaw) * forward) * distance;
+    const z = car.z + (-Math.sin(car.yaw) * side - Math.cos(car.yaw) * forward) * distance;
     for (const dy of [0, 0.5, 1]) {
       const candidate = { ...player, x, y: car.y + dy, z };
       if (!collides(world, candidate) && !blocked(candidate)) return candidate;
@@ -78,8 +87,8 @@ export function findVehicleExit(world, car, player, blocked = () => false) {
   return null;
 }
 
-function roverGeometry(color) {
-  const boxes = [
+function roverGeometry(color, type = 'rover') {
+  let boxes = [
     [0, 0.55, 0, 1.1, 0.4, 1.9, color],
     [0, 1.05, 0.1, 0.95, 0.65, 1.0, color],
     [0, 1.08, -0.43, 0.8, 0.35, 0.04, '#24404a'],
@@ -91,6 +100,17 @@ function roverGeometry(color) {
   ];
   for (const x of [-0.56, 0.56]) for (const z of [-0.63, 0.63]) boxes.push([x, 0.28, z, 0.19, 0.48, 0.43, '#303632']);
   for (const x of [-0.36, 0.36]) boxes.push([x, 0.62, -0.97, 0.22, 0.14, 0.04, '#f2d89b']);
+  if (type === 'buggy') {
+    boxes = [[0, 0.42, 0, 0.85, 0.2, 1.5, color], [0, 0.72, 0.2, 0.55, 0.4, 0.4, '#554b43'],
+      [-0.33, 1.06, 0.1, 0.05, 0.66, 0.8, color], [0.33, 1.06, 0.1, 0.05, 0.66, 0.8, color],
+      [0, 1.38, 0.1, 0.7, 0.07, 0.8, color]];
+    for (const x of [-0.41, 0.41]) for (const z of [-0.52, 0.52]) boxes.push([x, 0.25, z, 0.18, 0.48, 0.38, '#303632']);
+  } else if (type === 'truck') {
+    boxes = [[0, 0.58, 0, 1.4, 0.35, 2.8, color], [0, 1.15, -0.8, 1.3, 1, 0.9, color],
+      [0, 1.28, -1.27, 1.08, 0.5, 0.06, '#24404a'], [0, 1.55, 0.48, 1.42, 1.7, 1.6, '#d6c59b'],
+      [0, 1.5, 1.31, 1.1, 1.2, 0.04, '#8c7659'], [0, 0.5, -1.43, 1.45, 0.18, 0.1, '#aeb8ac']];
+    for (const x of [-0.68, 0.68]) for (const z of [-0.92, 0.92]) boxes.push([x, 0.3, z, 0.23, 0.58, 0.52, '#303632']);
+  }
   const positions = [], normals = [], colors = [];
   for (const [x, y, z, w, h, d, hex] of boxes) {
     const indexed = new THREE.BoxGeometry(w, h, d), part = indexed.toNonIndexed();
@@ -111,12 +131,12 @@ function roverGeometry(color) {
 export function createVehicles(scene, world, saved = []) {
   const cars = restoreVehicles(saved, world).map(car => ({ ...car, speed: 0, velocity: 0 }));
   const group = new THREE.Group(), material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const geometries = VEHICLE_COLORS.map(roverGeometry), meshes = new Map();
+  const geometries = new Map(Object.keys(VEHICLE_TYPES).flatMap(type => VEHICLE_COLORS.map(color => [`${type}:${color}`, roverGeometry(color, type)]))), meshes = new Map();
   group.name = 'City rovers'; scene.add(group);
   function refreshMeshes() {
     for (const car of cars) if (!meshes.has(car.id)) {
-      const mesh = new THREE.Mesh(geometries[VEHICLE_COLORS.indexOf(car.color)], material);
-      mesh.name = `Rover ${car.id}`; group.add(mesh); meshes.set(car.id, mesh);
+      const mesh = new THREE.Mesh(geometries.get(`${car.type}:${car.color}`), material);
+      mesh.name = `${VEHICLE_TYPES[car.type].name} ${car.id}`; group.add(mesh); meshes.set(car.id, mesh);
     }
     for (const [id, mesh] of meshes) if (!cars.some(car => car.id === id)) { group.remove(mesh); meshes.delete(id); }
   }
@@ -125,14 +145,15 @@ export function createVehicles(scene, world, saved = []) {
     return cars.some(car => {
       const radius = bounds(car);
       return Math.abs(car.x - player.x) < radius.x + 0.3 && Math.abs(car.z - player.z) < radius.z + 0.3 &&
-        player.y < car.y + 1.45 && player.y + 1.75 > car.y;
+        player.y < car.y + radius.height && player.y + 1.75 > car.y;
     });
   }
   return {
-    spawn(x, y, z, yaw, id, player) {
+    spawn(x, y, z, yaw, id, player, type = 'rover') {
+      if (!Object.hasOwn(VEHICLE_TYPES, type)) return { error: 'Choose a valid vehicle kit.' };
       if (cars.length >= VEHICLE_LIMIT) return { error: 'This world already has four rovers. Remove a parked rover before adding another.' };
-      const car = { id, x, y, z, yaw, color: VEHICLE_COLORS[cars.length % VEHICLE_COLORS.length], speed: 0, velocity: 0 };
-      if (vehicleCollides(world, car) || cars.some(other => Math.hypot(other.x - x, other.z - z) < 2.5)) return { error: 'A rover needs a clear, level space about three blocks wide and three blocks high.' };
+      const car = { id, x, y, z, yaw, type, color: VEHICLE_COLORS[cars.length % VEHICLE_COLORS.length], speed: 0, velocity: 0 };
+      if (vehicleCollides(world, car) || cars.some(other => carsOverlap(car, other))) return { error: `${VEHICLE_TYPES[type].name} needs clear level space for its full footprint and height. Choose a wider road.` };
       cars.push(car);
       if (player && playerCollides(player)) {
         cars.pop();
@@ -153,7 +174,7 @@ export function createVehicles(scene, world, saved = []) {
         return blockShapes(block, world, x, y, z).some(shape =>
           x + shape.min[0] < car.x + radius.x && x + shape.max[0] > car.x - radius.x &&
           z + shape.min[2] < car.z + radius.z && z + shape.max[2] > car.z - radius.z &&
-          y + shape.min[1] < car.y + HEIGHT && y + shape.max[1] > car.y);
+          y + shape.min[1] < car.y + radius.height && y + shape.max[1] > car.y);
       });
     },
     remove(id) {
@@ -173,7 +194,7 @@ export function createVehicles(scene, world, saved = []) {
     snapshot() { return restoreVehicles(cars, world); },
     dispose() {
       scene.remove(group); group.clear();
-      for (const geometry of geometries) geometry.dispose();
+      for (const geometry of geometries.values()) geometry.dispose();
       material.dispose(); meshes.clear();
     },
   };

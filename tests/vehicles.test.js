@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { World } from '../src/world.js';
-import { createVehicles, moveVehicle, vehicleCollides, findVehicleExit } from '../src/vehicles.js';
-import { restoreVehicles, VEHICLE_COLORS } from '../src/vehicle-state.js';
+import { createVehicles, moveVehicle, vehicleCollides, findVehicleExit, vehicleBounds } from '../src/vehicles.js';
+import { restoreVehicles, VEHICLE_COLORS, VEHICLE_TYPES } from '../src/vehicle-state.js';
+import { SLAB } from '../src/blocks.js';
+import { EditHistory } from '../src/edit-history.js';
 
 function flatWorld() {
   const world = new World();
@@ -99,5 +101,44 @@ test('a fifth rover is rejected without changing the saved four', () => {
   const before = cars.snapshot();
   assert.match(cars.spawn(50, 6.01, 40, 0, 'fifth').error, /four/);
   assert.deepEqual(cars.snapshot(), before);
+  cars.dispose();
+});
+test('buggy and truck have exact distinct footprints, speeds and saved types; old rovers default safely', () => {
+  const world = flatWorld(), cars = createVehicles(new THREE.Scene(), world);
+  for (const [index, type] of Object.keys(VEHICLE_TYPES).entries()) {
+    const spec = VEHICLE_TYPES[type];
+    const car = { ...vehicle(), type, x: 20 + index * 10, z: 55 };
+    assert.deepEqual(vehicleBounds(car), { x: spec.halfWidth, z: spec.halfLength, height: spec.height });
+    for (let i = 0; i < 180; i++) moveVehicle(world, car, { forward: 1, turn: 0 }, 1 / 60);
+    assert.equal(car.speed, spec.speed);
+    assert.ok(cars.spawn(20 + index * 10, 6.01, 40, 0, type, undefined, type).car);
+  }
+  world.playState.vehicles = cars.snapshot();
+  assert.deepEqual(World.restore(world.serialize({ x: 10, y: 6, z: 10, yaw: 0, pitch: 0 })).world.playState.vehicles.map(c => c.type), ['rover', 'buggy', 'truck']);
+  assert.equal(restoreVehicles([vehicle()])[0].type, 'rover');
+  assert.throws(() => restoreVehicles([{ ...vehicle(), type: 'hovercraft' }]), /invalid/);
+  cars.dispose();
+});
+test('vehicles climb half-block road curbs but never full walls, and truck footprint blocks builds and undo', () => {
+  const world = flatWorld();
+  for (let x = 10; x < 54; x++) world.set(x, 6, 30, SLAB);
+  for (const type of Object.keys(VEHICLE_TYPES)) {
+    const car = { ...vehicle(), type, z: 34 };
+    for (let i = 0; i < 130; i++) moveVehicle(world, car, { forward: 1, turn: 0 }, 1 / 60);
+    assert.ok(car.z < 30 && car.y >= 5.99, type);
+    assert.equal(vehicleCollides(world, car), false);
+  }
+  const scene = new THREE.Scene(), cars = createVehicles(scene, world);
+  const truck = cars.spawn(40, 6.01, 40, 0, 'truck', undefined, 'truck').car;
+  assert.ok(truck);
+  assert.equal(cars.blocksCell(40, 8, 40, 3), true);
+  assert.equal(cars.playerCollides({ x: 40, y: 8, z: 40 }), true);
+  const history = new EditHistory(world, 100, (...args) => cars.blocksCell(...args));
+  world.set(40, 8, 40, 3);
+  history.run(() => world.mine(40, 8, 40));
+  assert.match(history.undo({ x: 10, y: 30, z: 10 }).error, /vehicle/);
+  assert.equal(world.get(40, 8, 40), 0);
+  const exit = findVehicleExit(world, truck, { yaw: 0, pitch: 0 }, cars.playerCollides);
+  assert.ok(exit && !cars.playerCollides(exit));
   cars.dispose();
 });

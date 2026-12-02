@@ -96,6 +96,10 @@ const SHAPES = {
   wheel: (a, b) => `<circle cx="50" cy="50" r="32" fill="${a}"/><circle cx="50" cy="50" r="18" fill="${b}"/><circle cx="50" cy="50" r="6" fill="${a}"/>`,
   note: (a, b) => `<rect x="22" y="24" width="56" height="42" rx="4" fill="${a}" stroke="${b}" stroke-width="4"/><rect x="47" y="66" width="6" height="18" fill="${b}"/><path d="M32 38 H68 M32 50 H58" stroke="${b}" stroke-width="4"/>`,
 };
+/** A bare sticker shape (no badge), e.g. for lesson icons. */
+export function shapeSvg([shape, a, b]) {
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${SHAPES[shape](a, b)}</svg>`;
+}
 /** Original procedural sticker art as an SVG string built only from constants. */
 export function stickerSvg(quest, earned = true) {
   const [shape, a, b] = quest.sticker;

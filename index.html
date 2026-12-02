@@ -17,7 +17,7 @@
     <div id="hud" hidden>
       <header class="topbar">
         <div class="brand"><span class="brand-cube">&#9638;</span> BLOCKHAVEN <span class="creative-tag">CREATIVE</span></div>
-        <div class="top-actions"><span id="save-status">Saved on this device</span><button id="undo" aria-label="Undo last build" disabled>Undo</button><button id="redo" aria-label="Redo last build" disabled>Redo</button><button id="pause" aria-label="Pause and open menu">II</button></div>
+        <div class="top-actions"><span id="save-status">Saved on this device</span><button id="undo" aria-label="Undo last build" disabled>Undo</button><button id="redo" aria-label="Redo last build" disabled>Redo</button><button id="learn-toggle" aria-label="Lessons">?</button><button id="pause" aria-label="Pause and open menu">II</button></div>
       </header>
       <div id="underwater" aria-hidden="true" hidden></div>
       <div id="crosshair" aria-hidden="true"><i></i><b></b></div>
@@ -52,6 +52,7 @@
         <p class="intro">No rush. No pressure. Just you,<br />an endless world, and endless possibilities.</p>
         <div class="feature-row"><span>EXPLORE</span><i>·</i><span>BUILD</span><i>·</i><span>MEET THE WILDLIFE</span></div>
         <button id="play" class="primary">Enter your world <span>↗</span></button>
+        <button id="lessons-open" class="world-rename">Lessons: learn to play</button>
         <p id="controls-note" class="controls-note">Made for touch. No keyboard needed. Tap once to mine or build.</p>
         <p class="controls-note">New worlds include discoverable ruins. Existing worlds keep their original terrain.</p>
         <div class="menu-divider"></div>
@@ -162,6 +163,13 @@
       <label><input id="blast-confirm" type="checkbox" /> I want to remove these nearby blocks.</label>
       <p id="blast-message" role="status"></p>
       <button id="blast-activate" disabled>Confirm small terrain blast</button><button id="blast-close" autofocus>Cancel · keep my blocks</button>
+    </dialog>
+    <dialog id="lessons-dialog" class="play-dialog" aria-labelledby="lessons-title">
+      <h2 id="lessons-title">Lessons</h2>
+      <p>Pick a lesson. Short and fun!</p>
+      <ul id="lesson-list"></ul>
+      <button id="lessons-voice" aria-pressed="true">Voice: on</button>
+      <button id="lessons-close">Back</button>
     </dialog>
     <dialog id="stickers-dialog" class="play-dialog" aria-labelledby="stickers-title">
       <h2 id="stickers-title">Sticker book</h2>

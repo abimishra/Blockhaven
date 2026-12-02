@@ -28,7 +28,9 @@ import { CROPS, CROP_STAGES, cropStage, WATER_RADIUS } from './farming-state.js'
 import { VEHICLE_KINDS as VEHICLE_TYPES } from './vehicle-state.js';
 import { inWater, eyeInWater, swimVelocity, SWIM } from './swimming.js';
 import { createGameEvents } from './game-events.js';
-import { QUESTS, recordQuestEvent, questProgress, stickerSvg } from './quests.js';
+import { QUESTS, recordQuestEvent, questProgress, stickerSvg, shapeSvg } from './quests.js';
+import { LESSONS, FIRST_TIME } from './tutorial.js';
+import { createTutorialUI } from './tutorial-ui.js';
 import { planBlast, activateBlast } from './blast.js';
 import { createBlastEffect } from './blast-effect.js';
 
@@ -131,8 +133,9 @@ async function start() {
   function updateStickerButton() {
     $('stickers-toggle').textContent = `Stickers (${world.playState.quests.done.length}/${QUESTS.length})`;
   }
+  const questEvents = new Set(QUESTS.map(quest => quest.event));
   gameEvents.on((name, detail) => {
-    if (previewing && !started) return;
+    if (previewing && !started || !questEvents.has(name)) return;
     const before = JSON.stringify(world.playState.quests.counts);
     const unlocked = recordQuestEvent(world.playState.quests, name, detail.amount ?? 1);
     if (!unlocked.length && JSON.stringify(world.playState.quests.counts) === before) return;
@@ -140,6 +143,7 @@ async function start() {
     if (!unlocked.length) return;
     updateStickerButton();
     stickerQueue.push(...unlocked);
+    gameEvents.emit('sticker');
     if (!stickerTimer) showNextSticker();
     save();
   });
@@ -189,12 +193,14 @@ async function start() {
     blueprintCorners.push([...hit.cell]);
     blueprintPreviewMode = 'select';
     const bounds = blueprintCorners.length === 2 && selectionBounds(...blueprintCorners);
+    if (bounds && !bounds.error) gameEvents.emit('blueprint-corners');
     $('blueprint-status').textContent = bounds?.error || `Corners: ${blueprintCorners.map(c => c.join('/')).join(' → ')}${bounds?.size ? ` · ${bounds.size.join(' × ')} cells` : ' · Select the second corner'}.`;
   }
   $('blueprint-toggle').addEventListener('click', () => {
     if (!playing || drivingId || ridingId) { toast('Exit the vehicle or hop off your horse to use blueprints.'); return; }
     blueprintActive = !blueprintActive;
     $('blueprint-panel').hidden = !blueprintActive;
+    if (blueprintActive) gameEvents.emit('blueprint-mode');
     toast(blueprintActive ? 'Blueprint mode: mining/building selects corners instead. Copy, then aim at the paste origin. Clipboard is session-local.' : 'Normal building restored.');
   });
   $('blueprint-close').addEventListener('click', () => { blueprintActive = false; $('blueprint-panel').hidden = true; blueprintPreview.visible = false; });
@@ -218,7 +224,7 @@ async function start() {
       blocksCell: (...args) => vehicles.blocksCell(...args), machineCount: factories.snapshot().machines.length,
     }));
     $('blueprint-status').textContent = result.error || `Pasted ${result.cells.length} blocks as one undo action.`;
-    if (result.cells) { rebuildCells(result.cells); audio.play('build'); }
+    if (result.cells) { rebuildCells(result.cells); audio.play('build'); gameEvents.emit('blueprint-paste'); }
   });
   const faces = [
     { n: [1, 0, 0], v: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
@@ -429,7 +435,7 @@ async function start() {
     world.playState.ridingId = ridingId;
   }
 
-  let playing = false, started = false, grounded = false, velocity = 0, dirty = false, wasSwimming = false;
+  let playing = false, started = false, grounded = false, velocity = 0, dirty = false, wasSwimming = false, walkTravel = 0, driveTravel = 0;
   let revision = 0, saveInFlight = null, libraryBusy = false;
   function markDirty() {
     if (!dirty && !saveBlocked) $('save-status').textContent = previewing ? 'Unsaved preview' : 'Unsaved changes';
@@ -442,6 +448,49 @@ async function start() {
   const joystick = { x: 0, y: 0 };
   const actionPointers = new Map();
   let touch = true;
+  let pendingLesson = null, lessonsFromMenu = false;
+  const tutorial = createTutorialUI({
+    storage: (() => { try { return localStorage; } catch { return null; } })(),
+    isTouch: () => touch,
+    onCheer: () => audio.play('cheer'),
+  });
+  gameEvents.on(name => tutorial.handle(name));
+  function renderLessons() {
+    $('lesson-list').replaceChildren(...LESSONS.map(lesson => {
+      const item = document.createElement('li'), button = document.createElement('button');
+      const done = tutorial.progress.done.includes(lesson.id);
+      button.innerHTML = shapeSvg(lesson.icon);
+      button.append(lesson.title);
+      if (done) { const check = document.createElement('span'); check.className = 'check'; check.textContent = '✓'; check.setAttribute('aria-label', 'finished'); button.append(check); }
+      button.addEventListener('click', () => {
+        // Start inside this tap so iPad Safari allows the guide to speak.
+        tutorial.primeSpeech();
+        $('lessons-dialog').close();
+        if (lessonsFromMenu) { pendingLesson = lesson.id; $('play').click(); }
+        else tutorial.start([lesson.id]);
+      });
+      item.append(button); return item;
+    }));
+    const voice = tutorial.speechAvailable() && tutorial.progress.voice;
+    $('lessons-voice').textContent = tutorial.speechAvailable() ? `Voice: ${voice ? 'on' : 'off'}` : 'Voice: not available';
+    $('lessons-voice').disabled = !tutorial.speechAvailable();
+    $('lessons-voice').setAttribute('aria-pressed', String(voice));
+  }
+  $('lessons-voice').addEventListener('click', () => { tutorial.setVoice(!tutorial.progress.voice); renderLessons(); });
+  function openLessons() {
+    pendingLesson = null;
+    lessonsFromMenu = !playing;
+    if (lessonsFromMenu) { renderLessons(); $('lessons-dialog').showModal(); }
+    else openUtilityDialog('lessons-dialog', renderLessons);
+  }
+  $('lessons-open').addEventListener('click', openLessons);
+  $('learn-toggle').addEventListener('click', openLessons);
+  $('lessons-close').addEventListener('click', () => $('lessons-dialog').close());
+  $('lessons-dialog').addEventListener('close', () => {
+    if (lessonsFromMenu) return;
+    playing = resumeAfterUtility; resumeAfterUtility = false;
+    if (playing) { captureMouse(); resumeAudio(); }
+  });
   const canvas = $('world');
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * Number($('quality').value));
@@ -464,6 +513,7 @@ async function start() {
     releaseInput();
     touch = event.target.value === 'touch';
     document.body.classList.toggle('touch', touch);
+    tutorial.rerender();
     $('controls-note').textContent = touch
       ? 'Made for touch. No keyboard needed. Tap once to mine or build.'
       : 'WASD to move, Space to jump. Mouse to look, click to mine, right click to build.';
@@ -471,9 +521,10 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog']) if ($(id).open) $(id).close();
     inventory.close();
     playing = false;
+    tutorial.setPaused(true);
     audio.suspend();
     syncTimePicker();
     heldTool.reset();
@@ -491,6 +542,7 @@ async function start() {
   }
   $('play').addEventListener('click', async () => {
     if (libraryBusy) return;
+    if (pendingLesson || !tutorial.progress.seen) tutorial.primeSpeech();
     if (previewing) {
       await changeWorld(async () => {
         const records = await library.list();
@@ -510,6 +562,10 @@ async function start() {
     resumeAudio();
     $('menu').hidden = true; $('hud').hidden = false;
     captureMouse();
+    const lesson = pendingLesson; pendingLesson = null;
+    if (lesson) tutorial.start([lesson]);
+    else if (!tutorial.progress.seen) tutorial.start(FIRST_TIME, true);
+    else tutorial.setPaused(false);
   });
   $('pause').addEventListener('click', pause);
   document.addEventListener('pointerlockchange', () => {
@@ -547,6 +603,7 @@ async function start() {
       renderHotbar();
       inventory.select(id);
       markDirty();
+      gameEvents.emit('block-choose');
     },
     onOpenChange(open) {
       if (open) {
@@ -556,6 +613,7 @@ async function start() {
         releaseInput();
         if (document.pointerLockElement) document.exitPointerLock();
         save();
+        gameEvents.emit('blocks-open');
       } else {
         playing = resumeAfterInventory;
         resumeAfterInventory = false;
@@ -663,7 +721,8 @@ async function start() {
       return item;
     }));
   }
-  function openStickers() { openUtilityDialog('stickers-dialog', renderStickers); }
+  function openStickers() { openUtilityDialog('stickers-dialog', renderStickers); if ($('stickers-dialog').open) gameEvents.emit('stickers-open'); }
+  $('stickers-dialog').addEventListener('close', () => gameEvents.emit('stickers-close'));
   $('stickers-toggle').addEventListener('click', openStickers);
   $('feed-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -755,6 +814,7 @@ async function start() {
     if (!exit) { toast('There is no clear exit. Drive away from the obstruction first.'); return; }
     player = exit; drivingId = null; velocity = 0; grounded = false;
     releaseInput(); updateFlightUI(); snapshotVehicles(); markDirty();
+    gameEvents.emit('vehicle-exit');
     toast(boat ? (boatExit.dry ? 'You stepped onto the shore.' : 'Splash! You are swimming. Hold ↑ or Space to float up.') : 'Out of the rover. Walk or fly normally.');
   }
   function renderGarage() {
@@ -803,7 +863,7 @@ async function start() {
     const collected = factories.collection();
     $('factory-collection').textContent = `Collected in this world: ${collected.length ? collected.map(([id, count]) => `${BLOCKS[id].name} ${count}`).join(' / ') : 'nothing yet'}.`;
   }
-  $('factory-toggle').addEventListener('click', () => { factoryCell = null; openUtilityDialog('factory-dialog', renderFactory); });
+  $('factory-toggle').addEventListener('click', () => { factoryCell = null; openUtilityDialog('factory-dialog', renderFactory); gameEvents.emit('factories-open'); });
   let farmCell = null;
   let blastCell = null, blastPreviewCells = null;
   $('blast-dialog').addEventListener('close', () => { blastEffect.hidePreview(); blastCell = blastPreviewCells = null; });
@@ -838,14 +898,14 @@ async function start() {
   $('farm-can').addEventListener('click', () => {
     const result = farmCell ? farming.waterArea(...farmCell) : farming.waterArea(player.x, player.y, player.z);
     $('farm-message').textContent = result.error || result.message;
-    if (!result.error) { farming.refresh(); markDirty(); save(); gameEvents.emit('watering-can'); }
+    if (!result.error) { farming.refresh(); markDirty(); save(); gameEvents.emit('watering-can'); gameEvents.emit('water'); }
     renderFarm();
   });
   for (const action of ['water', 'harvest']) $(`farm-${action}`).addEventListener('click', () => {
     if (!farmCell) return;
     const result = farming[action](...farmCell);
     $('farm-message').textContent = result.error || result.message;
-    if (!result.error) { farming.refresh(); markDirty(); save(); if (action === 'harvest') gameEvents.emit('harvest'); }
+    if (!result.error) { farming.refresh(); markDirty(); save(); gameEvents.emit(action === 'harvest' ? 'harvest' : 'water'); }
     renderFarm();
   });
   $('factory-resource').addEventListener('change', event => {
@@ -883,6 +943,7 @@ async function start() {
   function changeHeight(direction) {
     if (!playing || !builder.flying) return;
     flightY = THREE.MathUtils.clamp(flightY + direction, 1, HEIGHT + 3);
+    gameEvents.emit(direction > 0 ? 'fly-up' : 'fly-down');
   }
   function jumpOrRise() {
     if (drivingId || ridingId) return;
@@ -927,12 +988,16 @@ async function start() {
     keys.add(event.code);
     if (event.code === 'Space' && !event.repeat) jumpOrRise();
     if (builder.flying && ['ShiftLeft', 'ShiftRight'].includes(event.code) && !event.repeat) changeHeight(-1);
+    if (builder.flying && ['ArrowUp', 'ArrowDown'].includes(event.code) && !event.repeat) gameEvents.emit(event.code === 'ArrowUp' ? 'fly-up' : 'fly-down');
     if (/^Digit[1-8]$/.test(event.code)) selectSlot(Number(event.code.slice(-1)) - 1);
   });
   addEventListener('keyup', event => keys.delete(event.code));
   addEventListener('blur', () => { if (playing || inventory.isOpen()) pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && (playing || inventory.isOpen())) pause(); });
+  let lookTravel = 0;
   function look(dx, dy) {
+    lookTravel += Math.hypot(dx, dy);
+    if (lookTravel > 120) { lookTravel = 0; gameEvents.emit('look'); }
     player.yaw = (player.yaw - dx * 0.003 * sensitivity) % (Math.PI * 2);
     player.pitch = THREE.MathUtils.clamp(player.pitch - dy * 0.003 * sensitivity, -1.5, 1.5);
     markDirty();
@@ -1022,7 +1087,8 @@ async function start() {
         const type = BLOCKS[selected].spawnVehicle === true ? 'rover' : BLOCKS[selected].spawnVehicle;
         const result = vehicles.spawn(cell[0] + 0.5, cell[1] + 0.01, cell[2] + 0.5, player.yaw, createLocalId(), player, type);
         if (result.error) { toast(result.error); return; }
-        snapshotVehicles(); markDirty(); toast(`${VEHICLE_TYPES[type].name} ready! Walk near it, then tap ${VEHICLE_TYPES[type].boat ? 'Row boat' : 'Drive vehicle'} or press E.`);
+        snapshotVehicles(); markDirty(); gameEvents.emit(VEHICLE_TYPES[type].boat ? 'boat-placed' : 'vehicle-placed');
+        toast(`${VEHICLE_TYPES[type].name} ready! Walk near it, then tap ${VEHICLE_TYPES[type].boat ? 'Row boat' : 'Drive vehicle'} or press E.`);
         return;
       }
       if (vehicles.blocksCell(...cell, orientBlock(selected, orientation)) || selected === DOOR && vehicles.blocksCell(cell[0], cell[1] + 1, cell[2], selected)) {
@@ -1047,6 +1113,7 @@ async function start() {
       rebuildCells(result.cells); audio.play('build');
       gameEvents.emit('build');
       if (BLOCKS[selected].crop) gameEvents.emit('plant');
+      if (BLOCKS[selected].machine) gameEvents.emit('build-machine');
     } else {
       const machine = factories.inspect(...hit.cell);
       const result = history.run(() => world.mine(...hit.cell));
@@ -1289,6 +1356,7 @@ async function start() {
     signLabels.refresh(world);
     sea.visible = !world.endless;
     rebuildWorld(); resetCreatures(false);
+    tutorial.setPaused(true);
   }
   async function changeWorld(action) {
     if (libraryBusy) return;
@@ -1355,6 +1423,8 @@ async function start() {
     vehicles.update(dt, drivingId, { forward, turn: right, brake: keys.has('Space') || actionPointers.has($('jump')) }, player);
     if (drivingId) {
       const car = vehicles.get(drivingId);
+      driveTravel += Math.hypot(car.x - startX, car.z - startZ);
+      if (driveTravel > 3) { driveTravel = 0; gameEvents.emit('drive-move'); }
       player.x = car.x; player.y = car.y + 0.35; player.z = car.z; player.yaw = car.yaw;
       jumpQueued = false; markDirty();
       return;
@@ -1373,6 +1443,8 @@ async function start() {
     const dz = (-Math.sin(player.yaw) * right - Math.cos(player.yaw) * forward) * speed * dt;
     moveHorizontal(world, player, dx, dz, grounded && !builder.flying);
     if (vehicles.playerCollides(player)) { player.x = startX; player.z = startZ; }
+    walkTravel += Math.hypot(player.x - startX, player.z - startZ);
+    if (walkTravel > 2) { walkTravel = 0; gameEvents.emit('walk'); }
     if (builder.flying) {
       jumpQueued = false;
       flightY = moveFlight(world, player, flightY, Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown')), dt);
@@ -1384,13 +1456,14 @@ async function start() {
     wasSwimming = swimming;
     if (swimming) {
       const up = keys.has('Space') || keys.has('ArrowUp') || actionPointers.has($('jump')) || jumpQueued;
+      if (up) gameEvents.emit('swim-up');
       velocity = swimVelocity(velocity, up, dt);
       // Swimming into a bank with forward input hops out onto dry land.
       const pushed = Math.hypot(dx, dz) > 1e-6 && Math.hypot(player.x - startX - dx, player.z - startZ - dz) > 1e-6;
       if (pushed && forward > 0.1) velocity = SWIM.hop;
       jumpQueued = false;
     }
-    if (jumpQueued && grounded) { velocity = 8.5; grounded = false; }
+    if (jumpQueued && grounded) { velocity = 8.5; grounded = false; gameEvents.emit('jump'); }
     jumpQueued = false;
     if (isOnLadder(world, player) && forward > 0.1) velocity = 3;
     else if (!swimming) velocity = Math.max(velocity - 23 * dt, isOnLadder(world, player) ? -2 : -Infinity);
@@ -1442,6 +1515,7 @@ async function start() {
       } else camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       torchLighting.update(camera.position);
       signLabels.update(camera.position);
+      tutorial.refresh();
       $('underwater').hidden = !eyeInWater(world, camera.position.x, camera.position.y, camera.position.z);
       target = drivingId || ridingId ? null : findTarget();
       blueprintPreview.visible = false;
@@ -1481,6 +1555,7 @@ async function start() {
         const horse = !drivingId && !ridingId && animals.nearbyHorse(player);
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
+        if (farmAnimal) gameEvents.emit('near-animal');
         const action = contextAction({ drivingId, ridingId, blast, stand, trough, crop, machine, sign, gate, door,
           produce: produce && PRODUCE[produce.produce].name, horse, car: car && { boat: Boolean(VEHICLE_TYPES[car.type].boat) }, farmAnimal });
         $('use-door').hidden = !action;
@@ -1499,6 +1574,7 @@ async function start() {
       }
     } else {
       accumulator = 0; selection.visible = false; blueprintPreview.visible = false; $('underwater').hidden = true;
+      tutorial.refresh();
       if (!started && !world.endless) {
         camera.position.set(49 + Math.sin(now * 0.000035) * 3, 26, 51);
         camera.lookAt(29, 8, 25);

@@ -1327,7 +1327,7 @@ async function start() {
     if (jumpQueued && grounded) { velocity = 8.5; grounded = false; }
     jumpQueued = false;
     if (isOnLadder(world, player) && forward > 0.1) velocity = 3;
-    else velocity = Math.max(velocity - 23 * dt, isOnLadder(world, player) ? -2 : -Infinity);
+    else if (!swimming) velocity = Math.max(velocity - 23 * dt, isOnLadder(world, player) ? -2 : -Infinity);
     const dy = velocity * dt;
     player.y += dy;
     if (collides(world, player) || vehicles.playerCollides(player)) {

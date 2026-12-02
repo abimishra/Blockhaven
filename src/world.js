@@ -24,7 +24,7 @@ export class World {
   constructor(seed = 271828, { endless = false, terrain = TERRAIN_VERSION } = {}) {
     this.seed = seed;
     this.endless = Boolean(endless);
-    if (endless && ![1, 2, 3].includes(terrain)) throw new Error('Unsupported terrain revision.');
+    if (endless && ![1, 2, 3, 4].includes(terrain)) throw new Error('Unsupported terrain revision.');
     this.terrain = endless ? terrain : 0;
     this.playState = restorePlayState();
     this.blocks = endless ? undefined : new Uint16Array(SIZE * SIZE * HEIGHT);
@@ -248,7 +248,7 @@ export class World {
   }
 }
 function restoreEndless(data) {
-  if (data.format !== 'blockhaven-endless' || ![1, 2, 3].includes(data.terrain) ||
+  if (data.format !== 'blockhaven-endless' || ![1, 2, 3, 4].includes(data.terrain) ||
       !Number.isInteger(data.seed) || data.seed < 0 || data.seed > 0xffffffff ||
       !Array.isArray(data.edits) || data.edits.length > 500_000) throw new Error('This is not a supported endless Blockhaven world.');
   const world = new World(data.seed, { endless: true, terrain: data.terrain });

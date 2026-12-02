@@ -1,4 +1,4 @@
-import { BLOCKS, blockShapes } from './blocks.js';
+import { BLOCKS, blockShapes, isWater } from './blocks.js';
 import { collides } from './world.js';
 import { HORSE } from './animal-state.js';
 
@@ -27,6 +27,13 @@ export function mountCollides(world, horse) {
           y + shape.min[1] < horse.y + r.height && y + shape.max[1] > horse.y + 0.001)) return true;
       }
   return false;
+}
+
+/** Horses wade through puddles but refuse water two blocks deep at the hooves or head-high at the chest. */
+export function horseInDeepWater(world, horse) {
+  const x = Math.floor(horse.x), y = Math.floor(horse.y), z = Math.floor(horse.z);
+  const water = dy => isWater(world.get(x, y + dy, z));
+  return water(-1) && water(-2) || water(0) && water(1);
 }
 
 /**

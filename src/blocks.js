@@ -408,7 +408,7 @@ export function machinePorts(id) {
 }
 export const BUGGY_KIT = add('Trail Buggy Kit', '#78b59b', 'Vehicles', 'machine', { spawnVehicle: 'buggy', solid: false });
 export const TRUCK_KIT = add('Delivery Truck Kit', '#c6a164', 'Vehicles', 'crate', { spawnVehicle: 'truck', solid: false });
-export const SHALLOW_WATER = add('Wetland Water', '#64a8ae', 'Nature', 'water', { solid: false, transparent: true });
+export const SHALLOW_WATER = add('Wetland Water', '#64a8ae', 'Nature', 'water', { solid: false, transparent: true, water: true });
 export const REEDS = add('Wetland Reeds', '#b7b970', 'Nature', 'grassTop', { solid: false, floorSupport: true,
   parts: [box(0.28, 0, 0.38, 0.34, 0.8, 0.44), box(0.56, 0, 0.6, 0.62, 0.95, 0.66), box(0.68, 0, 0.3, 0.74, 0.65, 0.36)] });
 export const BLAST_CRATE = add('Blast Crate', '#ca9165', 'Creative tools', 'blastCrate', { blast: true });
@@ -433,3 +433,5 @@ export const BARN_GATE = object('Barn Gate', '#a5483c', 'Farming', 'gate');
 export const isFarmSoil = id => id === 1 || id === 2 || id === TILLED_EARTH;
 // Glass windows and panes (not ice) let light reach greenhouse crops.
 export const isGreenhouseGlass = id => Boolean(BLOCKS[id]?.transparent && BLOCKS[id].texture === 'glass');
+export const ROWBOAT_KIT = add('Rowboat Kit', '#9a6b43', 'Vehicles', 'planks', { spawnVehicle: 'rowboat', solid: false });
+export const isWater = id => Boolean(BLOCKS[id]?.water);

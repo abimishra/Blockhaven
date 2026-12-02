@@ -1,4 +1,4 @@
-import { LESSONS, CHEERS, createTutorialEngine, loadTutorialProgress, saveTutorialProgress, stepView } from './tutorial.js';
+import { LESSONS, CHEERS, createTutorialEngine, loadTutorialProgress, saveTutorialProgress, stepView, placeBubble } from './tutorial.js';
 
 // An original, cheerful round sprout guide drawn from simple shapes.
 const GUIDE_SVG = `<svg viewBox="0 0 120 120" aria-hidden="true">
@@ -111,14 +111,30 @@ export function createTutorialUI({ storage, isTouch, onCheer = () => {}, onFinis
   function refresh() {
     const host = document.querySelector('dialog[open]') ?? document.body;
     for (const element of [guide, arrow, sparkles]) if (element.parentNode !== host) host.append(element);
-    if (guide.hidden || cheering || !targetElement) { arrow.hidden = true; return; }
-    const rect = targetElement.getBoundingClientRect();
-    if (!rect.width || !rect.height || targetElement.hidden || targetElement.closest('[hidden]')) { arrow.hidden = true; return; }
-    const below = rect.top < 150;
-    arrow.hidden = false;
-    arrow.classList.toggle('below', below);
-    arrow.style.left = `${rect.left + rect.width / 2 - 26}px`;
-    arrow.style.top = below ? `${rect.bottom + 6}px` : `${rect.top - 66}px`;
+    if (guide.hidden) { arrow.hidden = true; return; }
+    const avoid = [];
+    const rect = targetElement?.getBoundingClientRect();
+    if (cheering || !rect || !rect.width || !rect.height || targetElement.hidden || targetElement.closest('[hidden]')) arrow.hidden = true;
+    else {
+      const below = rect.top < 150, left = rect.left + rect.width / 2 - 26, top = below ? rect.bottom + 6 : rect.top - 66;
+      arrow.hidden = false;
+      arrow.classList.toggle('below', below);
+      arrow.style.left = `${left}px`;
+      arrow.style.top = `${top}px`;
+      avoid.push({ left: rect.left - 10, right: rect.right + 10, top: rect.top - 10, bottom: rect.bottom + 10 },
+        { left, right: left + 52, top: top - 14, bottom: top + 74 });
+    }
+    // Preferred rows: the top, just below the utility buttons, the lower middle, above the hotbar.
+    const utility = document.querySelector('.utility-bar')?.getBoundingClientRect();
+    const bottomBar = document.querySelector('.bottom-bar')?.getBoundingClientRect();
+    const width = guide.offsetWidth, height = guide.offsetHeight, viewport = { width: innerWidth, height: innerHeight };
+    const top = placeBubble({ width, height, viewport, avoid, slots: [
+      innerWidth <= 700 ? 56 : 64,
+      utility?.height ? utility.bottom + 8 : NaN,
+      innerHeight * 0.5,
+      bottomBar?.height ? bottomBar.top - height - 8 : innerHeight - height - 8,
+    ] });
+    guide.style.top = `${top}px`;
   }
 
   guide.addEventListener('click', event => {

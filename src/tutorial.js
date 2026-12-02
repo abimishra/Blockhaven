@@ -114,3 +114,16 @@ export function createTutorialEngine() {
 export function stepView(step, touch) {
   return { text: touch ? step.say.touch : step.say.desk, target: touch ? step.target.touch ?? null : step.target.desk ?? null };
 }
+
+const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+/**
+ * Choose the bubble's top edge from candidate rows (in preference order) so it never
+ * covers the pointed-at control or its arrow. Falls back to the least-covering row.
+ */
+export function placeBubble({ width, height, viewport, slots, avoid }) {
+  const left = (viewport.width - width) / 2;
+  const rows = slots.filter(top => Number.isFinite(top) && top >= 0 && top + height <= viewport.height);
+  if (!rows.length) return 0;
+  const cost = top => avoid.reduce((sum, rect) => sum + overlap({ left, right: left + width, top, bottom: top + height }, rect), 0);
+  return rows.find(top => cost(top) === 0) ?? rows.reduce((best, top) => cost(top) < cost(best) ? top : best);
+}

@@ -1,7 +1,7 @@
 # Blockhaven
 
 An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 514 materials, objects and resources, copy and rotate
+endless terrain, build with 522 materials, objects and resources, copy and rotate
 structures, tend peaceful gardens, drive three vehicle types,
 create resource factories, meet friendly wildlife,
 befriend named companions, discover ruins, fly above your creations, and keep
@@ -33,12 +33,14 @@ Opening the menu or inventory pauses movement and wildlife.
 
 - Explore streamed forest, meadow, desert, snowy mountains, wetlands and mesas,
   with hills, beaches, trees, caves and editable villages in new worlds.
-- Build and mine freely with 514 inventory choices, eight quick slots, searchable
+- Build and mine freely with 522 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
   drive rovers, trail buggies and delivery trucks, with four vehicles per world.
 - Copy and rotate structures with a bounded blueprint clipboard and atomic Undo.
 - Plant, water and harvest carrots, berries and corn; keep a saved harvest tally.
+  Till earth, water whole rows with the Watering Can, add sprinklers, glass
+  greenhouses, barns, feeding troughs and a Farm Stand.
 - Connect generators, extractors, straight/corner/splitter conveyors, processors
   and storage bins into working, peaceful factories with five production recipes.
 - Deliberately activate a small Blast Crate terrain explosion with confirmation
@@ -172,6 +174,10 @@ Keyboard shortcuts remain available with either layout.
 | Select / copy / rotate / paste blueprint | Blueprint panel buttons | X / C / R / V while blueprint mode is on |
 | Tend planted crops | Aim and choose Tend crop | E |
 | View harvest collection | Farming button | Farming button |
+| Watering Can (water crops within 2 blocks) | Tend crop or Farming → Watering Can | E on a crop → Watering Can |
+| Collect wool, eggs or milk | Collect … near a farm friend | E |
+| Feed animals at a trough | Aim at the trough → Feed at trough | E |
+| Farm Stand tallies | Aim at the stand → View farm stand | E |
 | Preview a Blast Crate | Aim and choose Preview blast | E, then confirm in the dialog |
 | Creature companions | Friends button | P / Friends button |
 | Farm animals | Animals button | H / Animals button |
@@ -228,7 +234,7 @@ The original palette remains available alongside the expanded catalog:
 | Shapes | Oak Stairs, Oak Slab, Stone Slab, Oak Fence |
 | Lighting | Torch |
 
-The expanded inventory has **514 selectable choices** across 26 categories.
+The expanded inventory has **522 selectable choices** across 26 categories.
 Hidden facing/open-state variants do not inflate that count. Search any of these
 names or category labels; color and material families below expand to each named
 variant:
@@ -449,6 +455,37 @@ There are at most **128 crops per world**. Crops do not wither, cause hunger or
 require tending while the game is closed. Mining a crop or its soil removes it.
 Undo restores the plant block, not its discarded watering/growth state. Harvest
 tallies survive saves/exports and are separate from block Undo.
+
+### Farm pack: tools, barns and produce
+
+Search **Farming** in Blocks for the farm pack:
+
+| Block | What it does |
+| --- | --- |
+| Tilled Earth | Plant seedlings on it, just like grass or dirt |
+| Garden Sprinkler | Waters crops within 2 blocks (one layer up or down) while you play |
+| Feeding Trough | Feed farm friends within 6 blocks; staying friends nearby stay in their pen |
+| Farm Stand | Shows this world's harvest and produce counts |
+| Barn Wall, Barn Trim, Barn Roof, Barn Gate | Barn pieces; the Barn Gate opens like a Garden Gate |
+
+- **Watering Can:** open a crop with **Tend crop** (or the **Farming** button)
+  and tap **Watering Can** to water every crop within 2 blocks at once. It is free.
+- **Greenhouses:** crops grow under open sky *or* under window glass and glass
+  panes (Ice does not count). Any other roof still stops growth.
+- **Produce:** befriended Puffwool share Puff Wool, Clucklets share Speckled
+  Eggs and Dapplemoos share Dapple Milk. Each one gathers a bundle during play
+  (90 / 45 / 60 seconds), then waits. Walk close and tap **Collect …** (E).
+  Feeding at a trough adds 30 seconds of progress. Produce counts are saved per
+  world and appear in **Farming** and at a **Farm Stand**. Counts only: there is
+  no money, selling or trading.
+- **Pens:** set a farm friend to **Stay here** within 8 blocks of a Feeding
+  Trough. It ambles gently within 3 blocks of where it stayed, cannot step onto
+  fences, gates or troughs, and cannot pass a closed gate. You can always open
+  gates or hop over a fence, so you never get trapped.
+
+Limits: 32 working sprinklers per world (extra pasted sprinklers stay idle), 128
+crops, one waiting produce bundle per animal. Produce and sprinkler watering only
+happen while playing. Older saves start with an empty produce tally.
 
 ### Use Blast Crates carefully
 
@@ -759,7 +796,8 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/inventory.js`: searchable, categorized touch inventory.
 - `src/main.js`: Three.js chunk meshes, fixed-step physics, controls, saving and offline status.
 - `src/creatures.js`: original friendly wildlife, local steering and nearby trait labels.
-- `src/animals.js`, `src/animal-state.js`, `src/riding.js`: farm animals, validated pet saves and horse riding.
+- `src/animals.js`, `src/animal-state.js`, `src/riding.js`: farm animals, produce, pens, validated pet saves and horse riding.
+- `src/farming-state.js`, `src/farming.js`: crops, greenhouses, sprinklers, Watering Can and harvest/produce tallies.
 - `src/held-tool.js`: first-person pickaxe, action swing and responsive overlay framing.
 - `vite.config.js`: generates the versioned, precached production service worker.
 - `scripts/icons.mjs`: generates original PNG home-screen icons without extra dependencies.
@@ -780,8 +818,9 @@ The original finite island's ocean is decorative and does not simulate water.
 Blocks do not fall, melt or catch fire. Only the Farming seedlings grow; factories
 use a small explicit recipe list, not a full resource economy. Blast Crates require
 deliberate confirmation and never chain-react. Creature companions cannot be
-ridden or released yet. Farm animals cannot breed, give produce, or be led
-on a rope, and only the Breezemane can be ridden.
+ridden or released yet. Farm animals cannot breed or be led on a rope, and
+only the Breezemane can be ridden. Farm produce is a collection count only;
+there is no cooking, selling or crafting with it.
 
 The world is much wider than the original island but still only 40 blocks high,
 with practical horizontal coordinate limits and a bounded nearby render distance.

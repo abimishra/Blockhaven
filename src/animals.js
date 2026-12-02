@@ -2,19 +2,23 @@ import * as THREE from 'three';
 import { HEIGHT, SIZE, random } from './world.js';
 import { BLOCKS, blockBounds, blockShapes } from './blocks.js';
 import { mergedBoxes } from './creatures.js';
-import { ANIMAL_SPECIES, PET_LIMIT, HORSE, cleanPetName, restorePets } from './animal-state.js';
+import { ANIMAL_SPECIES, PET_LIMIT, HORSE, PRODUCE, produceFor, cleanPetName, restorePets } from './animal-state.js';
 import { moveMount, mountCollides } from './riding.js';
 
 export const WILD_ANIMALS = ['puffwool', 'puffwool', 'clucklet', 'clucklet', 'dapplemoo', 'snufflet', 'breezemane'];
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const facing = (vx, vz) => Math.atan2(-vx, -vz);
 
+export const TROUGH_REACH = 6;
+export const PEN_RADIUS = 3;
 // Natural trees are obstacles, not ground; explicitly placed timber/leaves still count.
+// Fences, gates and troughs are pen obstacles: animals never step on top of them.
+const penPiece = block => Boolean(BLOCKS[block].fence || BLOCKS[block].gate || BLOCKS[block].trough);
 function ground(world, x, z) {
   x = Math.floor(x); z = Math.floor(z);
   for (let y = HEIGHT - 1; y >= 0; y--) {
     const block = world.get(x, y, z);
-    if (block && BLOCKS[block].solid !== false && (!(block === 5 || block === 6) || world.isEdited(x, y, z))) return y + blockBounds(block).max[1];
+    if (block && BLOCKS[block].solid !== false && !penPiece(block) && (!(block === 5 || block === 6) || world.isEdited(x, y, z))) return y + blockBounds(block).max[1];
   }
   return null;
 }
@@ -135,7 +139,7 @@ export function createAnimals(world, center = { x: 32.5, z: 32.5 }, options = {}
     root.name = record?.name ?? spec.name;
     group.add(root);
     const animal = { id, key, spec, root, body, front, back, home: { ...site }, phase, record,
-      moveSpeed: 0, visualY: site.y, wander: yaw, speed: 0, velocity: 0, grounded: true, happy: 0 };
+      moveSpeed: 0, visualY: site.y, wander: yaw, speed: 0, velocity: 0, grounded: true, happy: 0, penned: false, penCheck: 0 };
     animals.push(animal);
     return animal;
   }
@@ -198,10 +202,21 @@ export function createAnimals(world, center = { x: 32.5, z: 32.5 }, options = {}
     for (const animal of animals) {
       const { spec, root, record } = animal, p = root.position, time = elapsed + animal.phase;
       animal.happy = Math.max(0, animal.happy - dt);
+      const produce = record && produceFor(record.species);
+      if (produce) record.produce = Math.min(PRODUCE[produce].seconds, (record.produce ?? 0) + dt);
       if (animal.id === ridingId) { animateLegs(animal, time, Math.abs(animal.speed)); continue; }
+      if (record?.mode === 'stay' && (animal.penCheck -= dt) <= 0) { animal.penCheck = 2; animal.penned = troughNear(animal.home, TROUGH_REACH + 2); }
       const dx = (player?.x ?? 1e9) - p.x, dz = (player?.z ?? 1e9) - p.z, distance = Math.hypot(dx, dz);
       let vx = 0, vz = 0, speed = 0;
-      if (record) {
+      if (record?.mode === 'stay' && animal.penned) {
+        // Penned animals amble gently around the trough area; fences and closed gates hold them.
+        const homeDistance = Math.hypot(p.x - animal.home.x, p.z - animal.home.z);
+        if (homeDistance > PEN_RADIUS) { vx = (animal.home.x - p.x) / homeDistance; vz = (animal.home.z - p.z) / homeDistance; speed = spec.speed * 0.6; }
+        else if (Math.sin(time * 0.4) <= 0.35) {
+          const heading = animal.wander + Math.sin(time * 0.3) * 0.8;
+          vx = -Math.sin(heading); vz = -Math.cos(heading); speed = spec.speed * 0.6;
+        }
+      } else if (record) {
         if (record.mode === 'follow' && distance > (spec.rideable ? 3 : 2.2) && distance < 1e8) {
           vx = dx / distance; vz = dz / distance;
           speed = Math.min(spec.rideable ? 5 : 4, (distance - 2) * 2);
@@ -236,7 +251,8 @@ export function createAnimals(world, center = { x: 32.5, z: 32.5 }, options = {}
       const step = animal.moveSpeed * dt;
       const x = p.x - Math.sin(root.rotation.y) * step, z = p.z - Math.cos(root.rotation.y) * step;
       const nextY = animalSupport(world, x, z, spec.radius);
-      if (step > 0 && nextY !== null && Math.abs(nextY - p.y) <= 1.01 && animalClear(world, x, nextY, z, spec)) p.set(x, nextY, z);
+      const climb = record?.mode === 'stay' && animal.penned ? 0.51 : 1.01;
+      if (step > 0 && nextY !== null && Math.abs(nextY - p.y) <= climb && animalClear(world, x, nextY, z, spec)) p.set(x, nextY, z);
       else if (step > 0) { animal.moveSpeed = 0; animal.wander += 1.3; }
       if (Math.abs(p.y - animal.visualY) > 2) animal.visualY = p.y;
       animal.visualY += (p.y - animal.visualY) * (1 - Math.exp(-12 * dt));
@@ -245,6 +261,12 @@ export function createAnimals(world, center = { x: 32.5, z: 32.5 }, options = {}
       animateLegs(animal, time, animal.moveSpeed);
       if (record) Object.assign(record, { x: p.x, y: p.y, z: p.z, yaw: root.rotation.y % (Math.PI * 2) });
     }
+  }
+  function troughNear(position, reach) {
+    const cx = Math.floor(position.x), cy = Math.floor(position.y), cz = Math.floor(position.z);
+    for (let x = cx - reach; x <= cx + reach; x++) for (let z = cz - reach; z <= cz + reach; z++)
+      for (let y = cy - 1; y <= cy + 1; y++) if (BLOCKS[world.get(x, y, z)]?.trough) return true;
+    return false;
   }
   function animateLegs(animal, time, speed) {
     const swing = Math.min(1, speed / 2) * Math.sin(time * (4 + speed * 1.5)) * 0.6;
@@ -272,7 +294,7 @@ export function createAnimals(world, center = { x: 32.5, z: 32.5 }, options = {}
     const animal = nearest(player, a => !a.record, 5);
     if (!animal) return { error: 'Walk within five blocks of a wild farm animal to offer a treat.' };
     const p = animal.root.position;
-    const record = { id: animal.id, species: animal.key, name: cleaned, mode: 'follow', x: p.x, y: p.y, z: p.z, yaw: animal.root.rotation.y % (Math.PI * 2) };
+    const record = { id: animal.id, species: animal.key, name: cleaned, mode: 'follow', x: p.x, y: p.y, z: p.z, yaw: animal.root.rotation.y % (Math.PI * 2), produce: 0 };
     records.set(record.id, record);
     animal.record = record; animal.root.name = cleaned; animal.happy = 1.2; animal.moveSpeed = 0;
     return { pet: { ...record } };
@@ -286,7 +308,10 @@ export function createAnimals(world, center = { x: 32.5, z: 32.5 }, options = {}
     } else if (!['follow', 'stay'].includes(value)) return { error: 'Invalid farm animal setting.' };
     record[field] = value;
     const animal = animals.find(a => a.record === record);
-    if (animal) { animal.root.name = record.name; animal.moveSpeed = 0; animal.happy = 0.6; }
+    if (animal) {
+      animal.root.name = record.name; animal.moveSpeed = 0; animal.happy = 0.6;
+      if (field === 'mode' && value === 'stay') { animal.home = { x: record.x, y: record.y, z: record.z }; animal.penCheck = 0; }
+    }
     return { pet: { ...record } };
   }
   function release(id) {
@@ -327,8 +352,40 @@ export function createAnimals(world, center = { x: 32.5, z: 32.5 }, options = {}
     return { x: horse.x, y: horse.y, z: horse.z, yaw: horse.yaw, speed: animal.speed };
   }
 
+  function readyProducer(player) {
+    return nearest(player, a => {
+      const kind = a.record && produceFor(a.record.species);
+      return Boolean(kind && a.record.produce >= PRODUCE[kind].seconds);
+    }, 4.5);
+  }
+  /** Take one ready bundle from the nearest befriended producer. The caller records the tally. */
+  function collectProduce(player) {
+    const animal = readyProducer(player);
+    if (disposed || !animal) return { error: 'No farm friend nearby has anything to share yet.' };
+    const kind = produceFor(animal.record.species);
+    animal.record.produce = 0; animal.happy = 0.8;
+    return { kind, amount: PRODUCE[kind].yield, name: animal.record.name };
+  }
+  /** Feeding at a trough cheers every loaded farm friend within TROUGH_REACH and speeds their next produce. */
+  function feedAtTrough(x, y, z) {
+    if (disposed || !BLOCKS[world.get(x, y, z)]?.trough) return { error: 'Aim at a Feeding Trough.' };
+    const fed = [];
+    for (const animal of animals) {
+      const p = animal.root.position;
+      if (!animal.root.visible || Math.hypot(p.x - x - 0.5, p.z - z - 0.5) > TROUGH_REACH || Math.abs(p.y - y) > 2) continue;
+      animal.happy = 1.2;
+      if (!animal.record) continue;
+      const kind = produceFor(animal.record.species);
+      if (kind) animal.record.produce = Math.min(PRODUCE[kind].seconds, animal.record.produce + 30);
+      fed.push(animal.record.name);
+    }
+    if (!fed.length) return { error: `Bring farm friends within ${TROUGH_REACH} blocks of the trough, then feed them.` };
+    return { fed, message: `Munch munch! ${fed.join(', ')} enjoyed the trough.` };
+  }
+
   return {
-    group, update, ride, mount, dismount, befriend, release,
+    group, update, ride, mount, dismount, befriend, release, collectProduce, feedAtTrough,
+    readyProduce: player => { const a = readyProducer(player); return a && { ...info(a), produce: produceFor(a.record.species) }; },
     rename: (id, name) => change(id, 'name', name),
     setMode: (id, mode) => change(id, 'mode', mode),
     getNearby: player => { const a = nearest(player, () => true, 4.5); return a && info(a); },

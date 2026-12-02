@@ -66,3 +66,52 @@ test('each crop shows seedling, growing and ripe stages only as watered play tim
   assert.ok(farm.harvest(0, 30, -5).message);
   assert.equal(cropStage(crop()), 0);
 });
+
+test('Tilled Earth and glass greenhouses grow crops; other roofs still block growth', async () => {
+  const { TILLED_EARTH, BLOCKS } = await import('../src/blocks.js');
+  const world = new World(123, { endless: true });
+  const glass = BLOCKS.findIndex(b => b?.name === 'Glass'), ice = BLOCKS.findIndex(b => b?.name === 'Ice');
+  world.set(0, 29, -5, TILLED_EARTH); world.set(0, 33, -5, glass);
+  assert.ok(world.placeObject(0, 30, -5, CROP_SEEDS.carrot, 0).cells, 'plants on tilled earth under glass');
+  const farm = createFarmingState(world);
+  farm.water(0, 30, -5);
+  farm.update(10);
+  world.set(0, 33, -5, ice); farm.update(10);
+  assert.equal(farm.inspect(0, 30, -5).growth, 10, 'ice is not a greenhouse roof');
+  world.set(0, 33, -5, glass); farm.update(25);
+  assert.deepEqual(farm.drainEvents(), ['greenhouse-ripe']);
+  assert.deepEqual(farm.drainEvents(), []);
+});
+
+test('the Watering Can and sprinklers water only crops within two blocks', async () => {
+  const { SPRINKLER } = await import('../src/blocks.js');
+  const world = new World(123, { endless: true });
+  for (let x = 0; x <= 5; x++) { world.set(x, 29, 0, 2); assert.ok(world.placeObject(x, 30, 0, CROP_SEEDS.berry, 0).cells); }
+  const farm = createFarmingState(world);
+  assert.equal(farm.waterArea(0.5, 30, 0.5).count, 3);
+  assert.deepEqual([0, 1, 2, 3].map(x => farm.inspect(x, 30, 0).watered), [true, true, true, false]);
+  assert.match(farm.waterArea(0, 30, 0).error, /No thirsty/);
+  world.set(5, 29, 2, 3); assert.ok(world.placeObject(5, 30, 2, SPRINKLER, 0).cells);
+  farm.refresh(); farm.update(1, false);
+  assert.equal(farm.inspect(4, 30, 0).watered, false, 'paused play waters nothing');
+  farm.update(1);
+  assert.deepEqual([3, 4, 5].map(x => farm.inspect(x, 30, 0).watered), [true, true, true]);
+  assert.ok(farm.drainEvents().includes('sprinkled'));
+  for (let i = 1; i < 32; i++) { world.set(i, 29, 9, 3); assert.ok(world.placeObject(i, 30, 9, SPRINKLER, 0).cells); }
+  world.set(40, 29, 9, 3);
+  assert.match(world.placeObject(40, 30, 9, SPRINKLER, 0).error, /32-sprinkler/);
+});
+
+test('farm produce tallies save, default empty for old saves and reject invalid imports', () => {
+  const world = new World(123, { endless: true });
+  const farm = createFarmingState(world);
+  assert.ok(farm.addProduce('egg', 2).message);
+  assert.ok(farm.addProduce('dragon', 1).error);
+  const data = JSON.parse(world.serialize(spawn(world)));
+  assert.deepEqual(World.restore(JSON.stringify(data)).world.playState.farming.produce, [['egg', 2]]);
+  delete data.play.farming.produce;
+  assert.deepEqual(World.restore(JSON.stringify(data)).world.playState.farming.produce, []);
+  for (const bad of [[['egg', 0]], [['egg', 1], ['egg', 2]], [['gold', 1]], 'eggs']) {
+    assert.throws(() => restoreFarming({ crops: [], collected: [], produce: bad }), /produce/);
+  }
+});

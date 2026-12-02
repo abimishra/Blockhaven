@@ -22,6 +22,8 @@ import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } fr
 import { createFarming } from './farming.js';
 import { CROPS, CROP_STAGES, cropStage } from './farming-state.js';
 import { VEHICLE_TYPES } from './vehicle-state.js';
+import { planBlast, activateBlast } from './blast.js';
+import { createBlastEffect } from './blast-effect.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -53,13 +55,13 @@ async function offlineSetup() {
     const watch = worker => {
       if (!worker) return;
       const update = () => {
-        if (worker.state === 'activated') status.textContent = 'Ready offline · world saved on this device';
+        if (worker.state === 'activated') status.textContent = 'Ready offline · game cached on this device';
         if (worker.state === 'redundant') status.textContent = 'Offline download failed. Reconnect and reload.';
       };
       worker.addEventListener('statechange', update);
       update();
     };
-    if (registration.active && !registration.installing) status.textContent = 'Ready offline · world saved on this device';
+    if (registration.active && !registration.installing) status.textContent = 'Ready offline · game cached on this device';
     watch(registration.installing);
     registration.addEventListener('updatefound', () => watch(registration.installing));
   } catch (error) {
@@ -73,7 +75,7 @@ async function start() {
   let player = spawn(world);
   let builder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
   let saveBlocked = false;
-  let library, activeWorldId = null, activeWorldName = 'Temporary island', recoverySave = null;
+  let library, activeWorldId = null, activeWorldName = 'Temporary island', recoverySave = null, previewing = false;
   try {
     library = await openWorldLibrary();
     let record = await library.active();
@@ -84,13 +86,20 @@ async function start() {
         await library.migrateLegacy(recoverySave);
         record = await library.active();
       } else {
-        record = await library.create('My first endless world', world.serialize(player, builder));
+        previewing = true;
+        activeWorldName = 'Unsaved preview';
       }
     }
-    activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
-    ({ world, player, builder } = World.restore(record.snapshot));
+    if (record) {
+      activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
+      ({ world, player, builder } = World.restore(record.snapshot));
+    }
     if (collides(world, player)) player = spawn(world);
-    $('play').firstChild.textContent = 'Return to your world ';
+    $('play').firstChild.textContent = previewing ? 'Play this world ' : 'Return to your world ';
+    if (previewing) {
+      $('save-status').textContent = 'Unsaved preview';
+      $('menu-message').textContent = 'Randomize as often as you like. Only Play adds this world to your saves.';
+    }
   } catch (error) {
     console.error('Could not load saved world', error);
     saveBlocked = true;
@@ -103,6 +112,8 @@ async function start() {
   renderer.setClearColor(0xa6cbd0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
+  const blastEffect = createBlastEffect(scene);
+  let blastSoundPending = false;
   scene.fog = new THREE.Fog(0xa6cbd0, 38, 100);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 125);
   camera.rotation.order = 'YXZ';
@@ -369,7 +380,7 @@ async function start() {
   let playing = false, started = false, grounded = false, velocity = 0, dirty = false;
   let revision = 0, saveInFlight = null, libraryBusy = false;
   function markDirty() {
-    if (!dirty && !saveBlocked) $('save-status').textContent = 'Unsaved changes';
+    if (!dirty && !saveBlocked) $('save-status').textContent = previewing ? 'Unsaved preview' : 'Unsaved changes';
     dirty = true; revision++;
   }
   let selected = builder.slots[builder.active], flightY = player.y;
@@ -408,7 +419,7 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog']) if ($(id).open) $(id).close();
     inventory.close();
     playing = false;
     audio.suspend();
@@ -426,7 +437,23 @@ async function start() {
       request?.catch(error => { console.warn('Pointer lock unavailable', error); toast('Click and drag the world to look around.'); });
     }
   }
-  $('play').addEventListener('click', () => {
+  $('play').addEventListener('click', async () => {
+    if (libraryBusy) return;
+    if (previewing) {
+      await changeWorld(async () => {
+        const records = await library.list();
+        let name = 'New world', suffix = 2;
+        while (records.some(record => record.name === name)) name = `New world ${suffix++}`;
+        const record = await library.create(name, world.serialize(player, builder));
+        activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
+        previewing = false; dirty = false;
+        $('world-name').textContent = activeWorldName;
+        $('save-status').textContent = 'Saved on this device';
+        $('play').firstChild.textContent = 'Return to your world ';
+        $('menu-message').textContent = 'This world is now saved. Rename it whenever you like.';
+      });
+      if (previewing) return;
+    }
     playing = true; started = true;
     resumeAudio();
     $('menu').hidden = true; $('hud').hidden = false;
@@ -529,7 +556,7 @@ async function start() {
   }
   function openFriends() { openUtilityDialog('friends-dialog', () => { renderFriends(); $('friends-message').textContent = ''; }); }
   $('friends-toggle').addEventListener('click', openFriends);
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       playing = resumeAfterUtility; resumeAfterUtility = false;
@@ -543,7 +570,7 @@ async function start() {
       const next = world.terrain >= 3 ? nearbyVillages(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id))
         : world.terrain >= 2 && nearbyRuins(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id));
       $('journal-hint').textContent = world.terrain < 2
-        ? 'This world keeps its original terrain. Choose New world in the menu to find ruins.'
+        ? 'This world keeps its original terrain. Choose Randomize world in the menu to find ruins.'
         : next ? `Exploration hint: ${next.name} near X ${next.x}, Z ${next.z}. Approach the structure to discover it.`
           : 'You found all the nearby landmarks. Explore farther for more.';
       $('journal-list').replaceChildren(...discoveries.slice(-50).reverse().map(id => {
@@ -629,6 +656,23 @@ async function start() {
   }
   $('factory-toggle').addEventListener('click', () => { factoryCell = null; openUtilityDialog('factory-dialog', renderFactory); });
   let farmCell = null;
+  let blastCell = null, blastPreviewCells = null;
+  $('blast-dialog').addEventListener('close', () => { blastEffect.hidePreview(); blastCell = blastPreviewCells = null; });
+  $('blast-confirm').addEventListener('change', () => { $('blast-activate').disabled = !$('blast-confirm').checked || !blastPreviewCells; });
+  $('blast-activate').addEventListener('click', () => {
+    if (!$('blast-dialog').open || !$('blast-confirm').checked || !blastCell || !blastPreviewCells) return;
+    const plan = planBlast(world, blastCell);
+    if (plan.error || JSON.stringify(plan.cells) !== JSON.stringify(blastPreviewCells)) {
+      $('blast-message').textContent = plan.error || 'The area has changed. Cancel and preview the blast again.';
+      $('blast-activate').disabled = true; return;
+    }
+    const result = history.run(() => activateBlast(world, blastCell));
+    if (result.error) { $('blast-message').textContent = result.error; return; }
+    rebuildCells(result.cells);
+    blastEffect.trigger(blastCell); blastSoundPending = true;
+    $('blast-dialog').close(); save();
+    toast(`Small terrain blast removed ${result.cells.length} cells. One Undo restores blocks and signs, not crop growth or factory cargo.`);
+  });
   function renderFarm() {
     const crop = farmCell && farming.inspect(...farmCell);
     $('farm-status').textContent = crop ? `${BLOCKS[world.get(...farmCell)].name}: ${CROP_STAGES[cropStage(crop)]} (stage ${cropStage(crop) + 1}/3, ${Math.floor(crop.growth / CROPS[crop.kind].seconds * 100)}% grown) · ${crop.watered ? 'watered' : 'needs water'}.` : 'Aim at a planted crop and tap Tend crop (or E).';
@@ -849,6 +893,18 @@ async function start() {
     if (drivingId) { exitRover(); return; }
     const hit = findTarget();
     const definition = hit && BLOCKS[world.get(...hit.cell)];
+    if (definition?.blast) {
+      blastCell = [...hit.cell];
+      openUtilityDialog('blast-dialog', () => {
+        const plan = planBlast(world, blastCell);
+        blastPreviewCells = plan.error ? null : plan.cells;
+        if (blastPreviewCells) blastEffect.showPreview(blastPreviewCells); else blastEffect.hidePreview();
+        $('blast-preview').textContent = plan.error || `${plan.direct} occupied cells in the radius; ${plan.cells.length} total cells including dependent objects will be removed. This includes the crate.`;
+        $('blast-message').textContent = '';
+        $('blast-confirm').checked = false; $('blast-activate').disabled = true;
+      });
+      return;
+    }
     if (definition?.crop) {
       farmCell = [...hit.cell];
       openUtilityDialog('farm-dialog', () => { renderFarm(); $('farm-message').textContent = ''; });
@@ -894,6 +950,7 @@ async function start() {
   }, { passive: false });
 
   async function save() {
+    if (previewing) return true;
     if (saveInFlight) {
       const saved = await saveInFlight;
       return saved && dirty ? save() : saved;
@@ -982,13 +1039,26 @@ async function start() {
   });
   async function refreshWorlds() {
     const records = library ? await library.list() : [];
-    $('world-select').replaceChildren(...records.map(record => {
+    const options = records.map(record => {
       const option = document.createElement('option');
       option.value = record.id; option.textContent = record.name;
       return option;
-    }));
+    });
+    if (previewing) {
+      const option = document.createElement('option');
+      option.value = ''; option.textContent = 'Unsaved preview'; option.disabled = true;
+      options.unshift(option);
+    }
+    $('world-select').replaceChildren(...options);
     $('world-select').value = activeWorldId || '';
+    $('export-all').disabled = !records.length;
+    updateWorldControls();
   }
+  function updateWorldControls() {
+    $('load-world').disabled = saveBlocked || !library || !$('world-select').value;
+    $('rename-world').disabled = saveBlocked || !library || !activeWorldId;
+  }
+  $('world-select').addEventListener('change', updateWorldControls);
   function askWorldName(title, initial) {
     const dialog = $('world-name-dialog');
     $('world-name-title').textContent = title;
@@ -1003,13 +1073,16 @@ async function start() {
     vehicles.dispose();
     factories.dispose();
     farming.dispose();
+    blastEffect.reset(); blastSoundPending = false;
     world = restored.world; player = restored.player; builder = restored.builder;
     vehicles = createVehicles(scene, world, world.playState.vehicles);
     drivingId = world.playState.drivingId ?? null;
     factories = createFactories(scene, world, world.playState.factories);
     farming = createFarming(scene, world);
     if (collides(world, player)) player = spawn(world);
-    activeWorldId = record.id; activeWorldName = record.name; recoverySave = record.snapshot;
+    previewing = !record;
+    activeWorldId = record?.id ?? null; activeWorldName = record?.name ?? 'Unsaved preview'; recoverySave = record?.snapshot ?? null;
+    if (previewing) started = false;
     selected = builder.slots[builder.active]; flightY = player.y;
     velocity = 0; grounded = false; saveBlocked = false; dirty = false;
     history = new EditHistory(world, 100, (...args) => vehicles.blocksCell(...args)); updateHistoryUI();
@@ -1017,7 +1090,8 @@ async function start() {
     syncTimePicker();
     renderHotbar(); inventory.select(selected); updateFlightUI();
     $('world-name').textContent = activeWorldName;
-    $('save-status').textContent = 'Saved on this device';
+    $('save-status').textContent = previewing ? 'Unsaved preview' : 'Saved on this device';
+    $('play').firstChild.textContent = previewing ? 'Play this world ' : 'Return to your world ';
     torchLighting.refresh(world);
     signLabels.refresh(world);
     sea.visible = !world.endless;
@@ -1039,6 +1113,7 @@ async function start() {
     } finally {
       controls.forEach(id => { $(id).disabled = false; });
       libraryBusy = false;
+      updateWorldControls();
     }
   }
   $('load-world').addEventListener('click', () => {
@@ -1059,16 +1134,13 @@ async function start() {
       $('menu-message').textContent = 'World renamed.';
     });
   });
-  $('reset').addEventListener('click', async () => {
-    const name = await askWorldName('Name your new world', 'New world');
-    if (name === null) return;
+  $('reset').addEventListener('click', () => {
     changeWorld(async () => {
       const next = new World(crypto.getRandomValues(new Uint32Array(1))[0], { endless: true });
       const nextBuilder = { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false };
       const snapshot = next.serialize(spawn(next), nextBuilder);
-      const record = await library.create(name, snapshot);
-      adoptWorld(record, World.restore(snapshot));
-      $('menu-message').textContent = 'A new world is ready. Your other worlds are safe.';
+      adoptWorld(null, World.restore(snapshot));
+      $('menu-message').textContent = 'Unsaved preview. Randomize again to try another world, or Play to keep this one. Your saved worlds are safe.';
     });
   });
   try {
@@ -1132,6 +1204,8 @@ async function start() {
       creatureTime += dt;
       factories.update(dt);
       if (farming.update(dt)) markDirty();
+      blastEffect.update(dt);
+      if (blastSoundPending) { audio.play('blast'); blastSoundPending = false; }
       world.playState.time = (world.playState.time + dt) % DAY_LENGTH;
       markDirty();
       if (world.endless && Math.hypot(player.x - creatureAnchor.x, player.z - creatureAnchor.z) > 40) resetCreatures();
@@ -1184,9 +1258,10 @@ async function start() {
         const sign = target && BLOCKS[world.get(...target.cell)].sign;
         const machine = target && BLOCKS[world.get(...target.cell)].machine;
         const crop = target && BLOCKS[world.get(...target.cell)].crop;
+        const blast = target && BLOCKS[world.get(...target.cell)].blast;
         const car = !drivingId && vehicles.nearby(player);
-        $('use-door').hidden = !drivingId && !door && !gate && !sign && !machine && !car && !crop;
-        $('use-door').textContent = drivingId ? 'Exit rover' : crop ? 'Tend crop' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : 'Drive rover';
+        $('use-door').hidden = !drivingId && !door && !gate && !sign && !machine && !car && !crop && !blast;
+        $('use-door').textContent = drivingId ? 'Exit vehicle' : blast ? 'Preview blast' : crop ? 'Tend crop' : machine ? 'Inspect machine' : sign ? 'Edit sign' : gate ? gate.open ? 'Close gate' : 'Open gate' : door ? door.open ? 'Close door' : 'Open door' : 'Drive vehicle';
         const nearby = creatures.getNearby(player);
         $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}` : '';
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;

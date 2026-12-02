@@ -61,7 +61,7 @@
         <div class="settings-row"><label for="quality">Graphics</label><select id="quality"><option value="1">Balanced</option><option value="0.75">Battery saver</option><option value="1.5">Crisp</option></select></div>
         <div class="settings-row"><label for="sound">Sound</label><select id="sound"><option value="off">Off</option><option value="on">On</option></select></div>
         <div class="settings-row"><label for="time-of-day">Set time of day</label><select id="time-of-day"><option value="0">Day</option><option value="300">Sunset</option><option value="600">Night</option><option value="900">Sunrise</option></select></div>
-        <div class="save-actions"><button id="export">Export world</button><button id="import">Import as new</button><button id="reset">New world</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>
+        <div class="save-actions"><button id="export">Export world</button><button id="import">Import as new</button><button id="reset">Randomize world</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>
         <button id="export-all" class="world-rename">Back up all worlds</button>
         <div class="install-note"><span id="offline-status">Preparing offline play...</span><p>iPad: Safari → Share → Add to Home Screen.<br />Wait for “Ready offline” before disconnecting.</p></div>
         <p id="menu-message" role="status"></p>
@@ -136,6 +136,16 @@
       <p id="farm-collection"></p><p id="farm-message" role="status"></p>
       <p>Harvests are saved collection tallies; creative building stays unlimited. Mining clears growth. Block Undo restores seedlings, not growth or harvested collections.</p>
       <button id="farm-close">Back to world</button>
+    </dialog>
+    <dialog id="blast-dialog" class="play-dialog" aria-labelledby="blast-title">
+      <h2 id="blast-title">Activate Blast Crate?</h2>
+      <p>Radius: exactly 2 blocks (a 33-cell sphere), plus paired doors and objects supported by removed blocks. Maximum 256 changed cells. Protected foundation stays untouched.</p>
+      <p>Blast Crates (Creative tools) never trigger by themselves. Aim at one and tap Preview blast (or E); orange boxes outline every cell that would be removed. Mining a crate normally removes only the crate.</p>
+      <p id="blast-preview"></p>
+      <p>No damage to you, friends or vehicles. No chain reactions or automatic triggers. One Undo restores all removed blocks and sign text; it does not recover factory cargo/progress or crop growth. Harvest and factory collection tallies are unchanged.</p>
+      <label><input id="blast-confirm" type="checkbox" /> I want to remove these nearby blocks.</label>
+      <p id="blast-message" role="status"></p>
+      <button id="blast-activate" disabled>Confirm small terrain blast</button><button id="blast-close" autofocus>Cancel · keep my blocks</button>
     </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>

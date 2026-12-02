@@ -59,6 +59,10 @@ export function createBlockAtlas() {
         }
       } else if (kind === 'grate') {
         if (x % 4 < 2 && y > 1 && y < 14) color.set('#39434b');
+      } else if (kind === 'blastCrate') {
+        if (x < 2 || x > 13 || y < 2 || y > 13) color.set('#684f3f');
+        else if (Math.abs(x - 7.5) + Math.abs(y - 7.5) < 4) color.set('#f4e3a1');
+        else if (x === 7 || x === 8) color.set('#996549');
       } else if (kind === 'crate') {
         if (x < 2 || x > 13 || y < 2 || y > 13 || Math.abs(x - y) < 2) shade *= 0.65;
       } else if (kind === 'clock') {

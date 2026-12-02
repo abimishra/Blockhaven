@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { World, spawn, collides } from '../src/world.js';
 import { terrainColumn, generateChunk, LATEST_TERRAIN, WATER_LEVEL } from '../src/terrain.js';
 import { SHALLOW_WATER, BLOCKS, isWater } from '../src/blocks.js';
-import { createVehicles, moveVehicle, boatFloats } from '../src/vehicles.js';
+import { createVehicles, moveVehicle, boatFloats, findBoatExit, dryFooting } from '../src/vehicles.js';
 import { restoreVehicles, VEHICLE_COLORS } from '../src/vehicle-state.js';
 import { inWater, swimVelocity, SWIM } from '../src/swimming.js';
 import { horseInDeepWater } from '../src/riding.js';
@@ -101,4 +101,23 @@ test('horses and farm animals keep to dry land and shallow puddles', () => {
   assert.equal(horseInDeepWater(world, { x: 5.5, y: 10, z: 5.5 }), false, 'puddles are fine');
   assert.equal(animalSupport(world, 30.5, 30.5, 0.3), null);
   assert.equal(animalSupport(world, 10.5, 10.5, 0.3), 10);
+});
+
+test('leaving a boat prefers a dry bank within reach and only splashes into water when none is near', () => {
+  const world = new World();
+  world.blocks.fill(0);
+  for (let x = 0; x < 64; x++) for (let z = 0; z < 64; z++) {
+    const pool = x >= 36 && x <= 46 && z >= 36 && z <= 46;
+    for (let y = 1; y <= 26; y++) world.set(x, y, z, pool && y >= 25 ? SHALLOW_WATER : 3);
+  }
+  const player = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  const boat = { id: 'b', type: 'rowboat', x: 37.5, y: 27, z: 43.5, yaw: 0, color: VEHICLE_COLORS[0] };
+  assert.ok(boatFloats(world, boat));
+  const ashore = findBoatExit(world, boat, player);
+  assert.equal(ashore.dry, true);
+  assert.ok(ashore.exit.x < 36 && dryFooting(world, ashore.exit) && !collides(world, ashore.exit));
+  assert.equal(dryFooting(world, { x: 37.5, y: 27, z: 41.5 }), false, 'standing over the pool is not dry land');
+  const middle = findBoatExit(world, { ...boat, x: 41.5, z: 41.5 }, player);
+  assert.equal(middle.dry, false);
+  assert.ok(inWater(world, { ...middle.exit, y: 25 }), 'the only exit is into the water');
 });

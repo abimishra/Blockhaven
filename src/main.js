@@ -3,7 +3,7 @@ import './style.css';
 import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, moveHorizontal, moveFlight, spawn, raycast, random } from './world.js';
 import { blockShapes, isFullBlock, gateInfo, isOnLadder, orientBlock, FACTORY_RESOURCES, FACTORY_RECIPES, machineDirection, machinePorts } from './blocks.js';
 import { createSignLabels } from './sign-labels.js';
-import { createVehicles, findVehicleExit } from './vehicles.js';
+import { createVehicles, findVehicleExit, findBoatExit } from './vehicles.js';
 import { createFactories } from './factories.js';
 import { createHeldTool } from './held-tool.js';
 import { createCreatures } from './creatures.js';
@@ -694,13 +694,13 @@ async function start() {
     const car = vehicles.get(drivingId);
     if (!car) return;
     const boat = VEHICLE_TYPES[car.type].boat;
-    // Boats prefer a dry bank; if none is near, you hop into the water and swim.
-    const exit = (boat && findVehicleExit(world, car, player, candidate => vehicles.playerCollides(candidate) || inWater(world, { ...candidate, y: candidate.y - 0.6 })))
-      || findVehicleExit(world, car, player, vehicles.playerCollides);
+    // Boats prefer a dry bank within reach; only without one do you hop into the water.
+    const boatExit = boat && findBoatExit(world, car, player, vehicles.playerCollides);
+    const exit = boat ? boatExit?.exit : findVehicleExit(world, car, player, vehicles.playerCollides);
     if (!exit) { toast('There is no clear exit. Drive away from the obstruction first.'); return; }
     player = exit; drivingId = null; velocity = 0; grounded = false;
     releaseInput(); updateFlightUI(); snapshotVehicles(); markDirty();
-    toast(boat ? (inWater(world, exit) ? 'Splash! You are swimming. Hold ↑ or Space to float up.' : 'You stepped onto the shore.') : 'Out of the rover. Walk or fly normally.');
+    toast(boat ? (boatExit.dry ? 'You stepped onto the shore.' : 'Splash! You are swimming. Hold ↑ or Space to float up.') : 'Out of the rover. Walk or fly normally.');
   }
   function renderGarage() {
     const records = vehicles.snapshot();

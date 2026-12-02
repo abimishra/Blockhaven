@@ -127,6 +127,36 @@ export function findVehicleExit(world, car, player, blocked = () => false) {
   return null;
 }
 
+/** True when the first block below the feet (within three cells) is dry, solid ground. */
+export function dryFooting(world, player) {
+  const x = Math.floor(player.x), z = Math.floor(player.z);
+  for (let y = Math.ceil(player.y) - 1; y >= Math.ceil(player.y) - 3; y--) {
+    const block = world.get(x, y, z);
+    if (!block) continue;
+    return !isWater(block) && BLOCKS[block].solid !== false;
+  }
+  return false;
+}
+/**
+ * Leaving a boat: the nearest clear spot on dry land around it (eight directions,
+ * a few distances), or else a clear spot in the water. Reports which it chose.
+ */
+export function findBoatExit(world, car, player, blocked = () => false) {
+  const reach = Math.max(specification(car).halfWidth, specification(car).halfLength) + 0.5;
+  for (const distance of [reach, reach + 0.8, reach + 1.6]) {
+    for (let i = 0; i < 8; i++) {
+      const angle = car.yaw + i * Math.PI / 4;
+      const x = car.x + Math.cos(angle) * distance, z = car.z - Math.sin(angle) * distance;
+      for (const dy of [0, 0.5, 1]) {
+        const candidate = { ...player, x, y: car.y + dy, z };
+        if (!collides(world, candidate) && !blocked(candidate) && dryFooting(world, candidate)) return { exit: candidate, dry: true };
+      }
+    }
+  }
+  const exit = findVehicleExit(world, car, player, blocked);
+  return exit ? { exit, dry: false } : null;
+}
+
 function roverGeometry(color, type = 'rover') {
   let boxes = [
     [0, 0.55, 0, 1.1, 0.4, 1.9, color],

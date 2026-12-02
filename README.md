@@ -547,8 +547,9 @@ explore them. The original finite island is unchanged.
   of open water and tap **+ Build**. Walk or swim close and tap **Row boat**
   (E). Push the thumbstick up (W) to row, left/right (A/D) to turn (even
   standing still) and hold **BRAKE** (Space) to stop. Boats only float on water
-  and stop at the shore. Tap **Exit vehicle** (E): you step onto a nearby bank
-  if there is one, otherwise you hop into the water and swim.
+  and stop at the shore. Tap **Exit vehicle** (E): you step onto dry land
+  if there is a bank within about three blocks, otherwise you hop into the water
+  and swim.
 - Horses wade through puddles but will not walk into deep water, and farm
   animals keep to dry land.
 

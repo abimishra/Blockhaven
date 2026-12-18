@@ -17,6 +17,8 @@ import { createBlockParticles } from './particles.js';
 import { createBlockDrops } from './drops.js';
 import { createWeatherSystem } from './weather.js';
 import { createRainbow } from './rainbow.js';
+import { createButterflies } from './butterflies.js';
+import { createEmbers } from './embers.js';
 import { OUTFITS, createAvatar, thirdPersonCamera } from './avatar.js';
 import { renderExplorerMap } from './world-map.js';
 import { createVillagers, tradeWithVillager } from './villagers.js';
@@ -189,6 +191,8 @@ async function start() {
   const particles = createBlockParticles(scene);
   const weather = createWeatherSystem(scene);
   const rainbow = createRainbow(scene);
+  const butterflies = createButterflies(scene);
+  const embers = createEmbers(scene);
   const sunBearing = new THREE.Vector3();
   const ambientLife = createAmbientLife(scene);
   const fishing = createFishing(scene);
@@ -2076,6 +2080,15 @@ async function start() {
   }
   let last = performance.now(), accumulator = 0, hudTick = 0, headBob = 0;
   let thirdPersonHidden = false;
+  // Top solid block of a column near the player, for creatures that hover above the ground.
+  function surfaceHeight(x, z) {
+    const bx = Math.floor(x), bz = Math.floor(z);
+    for (let y = Math.min((world.height ?? HEIGHT) - 1, Math.floor(player.y) + 8); y >= 0; y--) {
+      const id = world.get(bx, y, bz);
+      if (id && isFullBlock(id)) return y + 1;
+    }
+    return player.y;
+  }
   const previousPosition = new THREE.Vector2(player.x, player.z);
   function frame(now) {
     requestAnimationFrame(frame);
@@ -2290,6 +2303,8 @@ async function start() {
     lanternLight.intensity = world.playState.backpack.lanternCharm && (underground || day.starsOpacity > 0.2) ? 6.5 : 0;
     if (playing) {
       ambientLife.update(dt, player, { biome: currentBiome, starsOpacity: day.starsOpacity, underground, underwater });
+      butterflies.update(dt, player, { biome: currentBiome, daylight: day.starsOpacity < 0.1, raining: wState.kind === 'rain', hidden: underground || underwater, groundAt: surfaceHeight });
+      embers.update(dt, torchLighting.near(player, 14));
       audio.updateMusic(dt, { phase: day.phase, underground });
       audio.updateNatureAmbience(dt, { phase: day.phase, underground, raining: wState.kind === 'rain' });
     }

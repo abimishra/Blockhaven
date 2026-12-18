@@ -792,6 +792,10 @@ dead bushes, shores grow **sugar cane**, and wetlands and lakes have floating
 natural, untouched ground, so your own builds stay tidy, and **Battery saver**
 halves how many there are.
 
+Colorful **butterflies** flutter over meadows, cherry groves, forests, wetlands and
+riverbanks by day (they rest at night, in rain and underground), and warm
+**sparks** float up from torches and lanterns you place.
+
 The sky is alive as well: the sun and moon wear soft glowing halos (warm orange
 at sunrise and sunset), clouds are shaded blocks with darker undersides, and when
 daytime rain clears a **rainbow** arcs across the sky for about a minute and a
@@ -1078,6 +1082,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/storage-state.js`, `src/waystones-state.js`, `src/home-state.js`: storage chests, fast-travel waystones, and bed/home with a safe natural spawn.
 - `src/world-map.js`, `src/villagers.js`, `src/fishing.js`: the explorer map, village traders and trade tables, and fishing.
 - `src/weather.js`, `src/ambient-life.js`: rain and snow, fireflies and cherry petals.
+- `src/butterflies.js`, `src/embers.js`: daytime butterflies (pure wander and flap maths, biome counts) and rising torch sparks, each in a single instanced mesh.
 - `src/avatar.js`: the third-person explorer (blocky model, outfits, pure walk/jump/fly/swim/mine poses) and the wall-aware third-person camera.
 - `src/rainbow.js`: the post-rain rainbow arc and its pure timing state machine.
 - `src/water.js`: the animated water material (swell, ripples, sun glints, sky sheen) built on the voxel lighting.

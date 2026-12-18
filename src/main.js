@@ -27,6 +27,8 @@ import { createGameAudio } from './audio.js';
 import { discoverRuin, discoverVillage, discoverOutpost } from './discoveries.js';
 import { PICKAXE_TIERS, collectMinedBlock, consumeBackpackItem, addBackpackItem, getItemCount, itemInfo, normalizeBlockItemId, totalBackpackCount, awardDiscoveryLoot, awardHarvestLoot } from './backpack-state.js';
 import { RECIPES, canCraft, craftRecipe, isGearOwned } from './crafting.js';
+import { isChestBlock, getChestItems, depositToChest, withdrawFromChest, pruneMissingChests } from './storage-state.js';
+import { isWaystoneBlock, registerWaystone, pruneMissingWaystones, findWaystoneArrival } from './waystones-state.js';
 import { createLocalId } from './local-id.js';
 import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
@@ -383,6 +385,8 @@ async function start() {
     signLabels.refresh(world);
     factories.refresh();
     farming.refresh();
+    pruneMissingChests(world.playState.chests, world);
+    pruneMissingWaystones(world.playState.waystones, world);
     const affected = new Set();
     for (const [x, y, z] of cells) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (world.inBounds(x + dx, y, z + dz)) affected.add(`${Math.floor((x + dx) / CHUNK)},${Math.floor((z + dz) / CHUNK)}`);
@@ -579,7 +583,7 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog', 'map-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog', 'map-dialog', 'chest-dialog', 'waystone-dialog']) if ($(id).open) $(id).close();
     sweepDrops();
     inventory.close();
     playing = false;
@@ -818,7 +822,7 @@ async function start() {
     releaseInput(); updateFlightUI(); snapshotAnimals(); markDirty();
     toast(`You hopped off ${horse.name}.`);
   }
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers', 'backpack', 'craft', 'map']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers', 'backpack', 'craft', 'map', 'chest', 'waystone']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       if (document.querySelector('dialog[open]')) return;
@@ -826,6 +830,80 @@ async function start() {
       if (playing) { tutorial.setPaused(false); captureMouse(); resumeAudio(); }
     });
   }
+  let chestCell = null, waystoneCell = null;
+  function renderChest() {
+    if (!chestCell) return;
+    const [cx, cy, cz] = chestCell;
+    const stored = getChestItems(world.playState.chests, cx, cy, cz);
+    const storedEntries = Object.entries(stored).sort((a, b) => b[1] - a[1]);
+    $('chest-coords').textContent = `Chest at X ${cx}, Y ${cy}, Z ${cz} · Tap stored items to take, or backpack items to store.`;
+    $('chest-empty').hidden = storedEntries.length > 0;
+    $('chest-stored').replaceChildren(...storedEntries.map(([key, count]) => {
+      const info = itemInfo(key);
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'bp-slot';
+      btn.innerHTML = `<span class="bp-swatch" style="background:${info?.color || '#888'}"></span><span class="bp-name">${info?.name || key}</span><span class="bp-count">×${count}</span>`;
+      btn.addEventListener('click', () => {
+        const res = withdrawFromChest(world.playState.chests, world.playState.backpack, cx, cy, cz, key, Math.min(count, 8));
+        $('chest-message').textContent = res.error || `Took ${info?.name || key} ×${res.taken}.`;
+        if (!res.error) { audio.play('pickup'); syncBackpackUI(); markDirty(); save(); }
+        renderChest();
+      });
+      return btn;
+    }));
+    const bpEntries = Object.entries(world.playState.backpack.items).sort((a, b) => b[1] - a[1]);
+    $('chest-backpack').replaceChildren(...bpEntries.map(([key, count]) => {
+      const info = itemInfo(key);
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'bp-slot';
+      btn.innerHTML = `<span class="bp-swatch" style="background:${info?.color || '#888'}"></span><span class="bp-name">${info?.name || key}</span><span class="bp-count">×${count}</span>`;
+      btn.addEventListener('click', () => {
+        const res = depositToChest(world.playState.chests, world.playState.backpack, cx, cy, cz, key, Math.min(count, 8));
+        $('chest-message').textContent = res.error || `Stored ${info?.name || key} ×${res.stored}.`;
+        if (!res.error) { audio.play('build', 'wood'); syncBackpackUI(); markDirty(); save(); }
+        renderChest();
+      });
+      return btn;
+    }));
+  }
+  function renderWaystones() {
+    pruneMissingWaystones(world.playState.waystones, world);
+    const list = world.playState.waystones;
+    const current = waystoneCell && list.find(w => w.cell[0] === waystoneCell[0] && w.cell[1] === waystoneCell[1] && w.cell[2] === waystoneCell[2]);
+    $('waystone-coords').textContent = waystoneCell
+      ? `Waystone at X ${waystoneCell[0]}, Y ${waystoneCell[1]}, Z ${waystoneCell[2]}${current ? ` · Named “${current.name}”` : ' · Not yet named'}`
+      : 'Manage your Waystones.';
+    $('waystone-name').value = current ? current.name : '';
+    $('waystone-empty').hidden = list.length > 0;
+    $('waystone-list').replaceChildren(...list.map(stone => {
+      const li = document.createElement('li');
+      const isHere = waystoneCell && stone.cell.every((v, i) => v === waystoneCell[i]);
+      const span = document.createElement('span');
+      const dist = Math.round(Math.hypot(stone.cell[0] - player.x, stone.cell[2] - player.z));
+      span.textContent = `${stone.name} (${stone.cell.join(' / ')} · ${dist}m)`;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = isHere ? 'Here' : 'Travel';
+      btn.disabled = Boolean(isHere);
+      btn.addEventListener('click', () => {
+        const arrival = findWaystoneArrival(world, stone.cell, collides);
+        player.x = arrival.x; player.y = arrival.y; player.z = arrival.z;
+        velocity = 0; grounded = false; flightY = player.y;
+        streamTerrain(true); resetCreatures(); markDirty(); save();
+        $('waystone-dialog').close();
+        audio.play('craft');
+        toast(`Traveled to ${stone.name}!`);
+      });
+      li.append(span, btn);
+      return li;
+    }));
+  }
+  $('waystone-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!waystoneCell) return;
+    const res = registerWaystone(world.playState.waystones, world, ...waystoneCell, $('waystone-name').value);
+    $('waystone-message').textContent = res.error || `Waystone “${res.waystone.name}” is ready for fast travel!`;
+    if (!res.error) { audio.play('friend'); markDirty(); save(); renderWaystones(); }
+  });
   let mapScale = 2;
   function renderMap() {
     const biome = world.endless ? terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).biome : 'Original island';
@@ -1386,12 +1464,13 @@ async function start() {
       toast('Rested peacefully until morning sunrise!');
       return;
     }
-    if (definition?.furniture === 'crate') {
+    if (isWaystoneBlock(world.get(...hit.cell))) {
+      waystoneCell = [...hit.cell];
+      openUtilityDialog('waystone-dialog', () => { renderWaystones(); $('waystone-message').textContent = ''; });
+      return;
+    }
+    if (definition?.furniture === 'crate' && !world.isEdited(...hit.cell) && !searchedCrates.has(hit.cell.join(','))) {
       const crateKey = hit.cell.join(',');
-      if (searchedCrates.has(crateKey)) {
-        toast('This supply crate is already empty. Mine it to pack it into your backpack!');
-        return;
-      }
       searchedCrates.add(crateKey);
       const bp = world.playState.backpack;
       const hashSeed = Math.abs(hit.cell[0] * 31 + hit.cell[1] * 17 + hit.cell[2] * 13);
@@ -1406,7 +1485,12 @@ async function start() {
         if (addBackpackItem(bp, k, n) > 0) found.push(`${itemInfo(k).name} ×${n}`);
       }
       heldTool.swing(); syncBackpackUI(); markDirty(); save(); audio.play('pickup');
-      toast(`Found supplies in crate: ${found.join(' + ')}!`);
+      toast(`Found supplies in crate: ${found.join(' + ')}! Press E again to use as a storage chest.`);
+      return;
+    }
+    if (isChestBlock(world.get(...hit.cell))) {
+      chestCell = [...hit.cell];
+      openUtilityDialog('chest-dialog', () => { renderChest(); $('chest-message').textContent = ''; });
       return;
     }
     if (definition?.blast) {
@@ -1761,6 +1845,7 @@ async function start() {
       if (grounded && !wasGrounded && fallSpeed < -3.2) {
         const below = world.get(Math.floor(player.x), Math.floor(player.y - 0.1), Math.floor(player.z));
         audio.play('land', materialForBlock(below));
+        particles.burst([Math.floor(player.x), Math.floor(player.y), Math.floor(player.z)], BLOCKS[below]?.color || '#98a3a2', 4);
       }
       velocity = 0;
     } else grounded = false;
@@ -1806,7 +1891,13 @@ async function start() {
         camera.position.copy(focus).addScaledVector(direction, safeDistance);
         camera.lookAt(focus);
       } else camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
-      torchLighting.update(camera.position);
+      const sprinting = !builder.flying && !drivingId && !ridingId && moving && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+      const desiredFov = sprinting ? 75 : 70;
+      if (Math.abs(camera.fov - desiredFov) > 0.05) {
+        camera.fov = THREE.MathUtils.damp(camera.fov, desiredFov, 10, dt);
+        camera.updateProjectionMatrix();
+      }
+      torchLighting.update(camera.position, creatureTime);
       signLabels.update(camera.position);
       tutorial.refresh();
       $('underwater').hidden = !eyeInWater(world, camera.position.x, camera.position.y, camera.position.z);
@@ -1847,13 +1938,16 @@ async function start() {
         const stand = targetDef?.farmStand;
         const bench = targetDef?.furniture === 'workbench' || targetDef?.furniture === 'oven';
         const bed = targetDef?.furniture === 'bed';
-        const crate = targetDef?.furniture === 'crate';
+        const waystone = target && isWaystoneBlock(targetId);
+        const unsearchedCrate = target && targetDef?.furniture === 'crate' && !world.isEdited(...target.cell) && !searchedCrates.has(target.cell.join(','));
+        const chest = target && !unsearchedCrate && isChestBlock(targetId);
+        const crate = unsearchedCrate;
         const produce = !drivingId && !ridingId && !door && !gate && animals.readyProduce(player);
         const horse = !drivingId && !ridingId && animals.nearbyHorse(player);
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
         if (farmAnimal) gameEvents.emit('near-animal');
-        const action = contextAction({ drivingId, ridingId, blast, bench, bed, crate, stand, trough, crop, machine, sign, gate, door,
+        const action = contextAction({ drivingId, ridingId, blast, bench, bed, waystone, chest, crate, stand, trough, crop, machine, sign, gate, door,
           produce: produce && PRODUCE[produce.produce].name, horse, car: car && { boat: Boolean(VEHICLE_TYPES[car.type].boat) }, farmAnimal });
         $('use-door').hidden = !action;
         if (action) $('use-door').textContent = action;

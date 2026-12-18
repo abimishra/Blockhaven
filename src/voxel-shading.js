@@ -20,7 +20,7 @@ export function createVoxelShading(world) {
     diagonal[a] = sideA[a]; diagonal[b] = sideB[b];
     const sa = opaque(...sideA), sb = opaque(...sideB);
     const occlusion = sa && sb ? 3 : sa + sb + opaque(...diagonal);
-    const directional = normal[1] > 0 ? 1 : normal[1] < 0 ? 0.6 : normal[0] ? 0.86 : 0.76;
+    const directional = normal[1] > 0 ? 1 : normal[1] < 0 ? 0.6 : normal[0] ? 0.7 : 0.84;
     return directional * (1 - occlusion * 0.13);
   };
 }
@@ -60,11 +60,11 @@ export function createChunkLighting(world, cx, cz, chunkSize = 16) {
     const top = skyTop[lx * span + lz];
     if (y > top) return 1;
     const depth = top - y;
-    return Math.max(0.42, 0.84 - depth * 0.045);
+    return Math.max(0.52, 0.86 - depth * 0.04);
   }
 
   return (x, y, z, normal, corner, fullOpaque = true) => {
-    const base = fullOpaque ? aoShade(x, y, z, normal, corner) : (normal[1] > 0 ? 1 : normal[1] < 0 ? 0.66 : normal[0] ? 0.88 : 0.8);
+    const base = fullOpaque ? aoShade(x, y, z, normal, corner) : (normal[1] > 0 ? 1 : normal[1] < 0 ? 0.55 : normal[0] ? 0.7 : 0.85);
     const ox = x + normal[0], oy = y + normal[1], oz = z + normal[2];
     const sky = (
       columnSky(ox, oy, oz) * 0.55 +
@@ -86,6 +86,6 @@ export function createChunkLighting(world, cx, cz, chunkSize = 16) {
         b += emitter.b * falloff;
       }
     }
-    return [Math.min(1.18, r), Math.min(1.16, g), Math.min(1.14, b)];
+    return [Math.min(1.1, r), Math.min(1.08, g), Math.min(1.04, b)];
   };
 }

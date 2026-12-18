@@ -1,25 +1,25 @@
 // IDs 1-8 are part of the original save format and must stay in this order.
 export const BLOCKS = [
   null,
-  { name: 'Grass', color: '#91b85c', category: 'Nature', texture: 'grass' },
-  { name: 'Earth', color: '#a77954', category: 'Terrain', texture: 'noise' },
-  { name: 'Stone', color: '#98a3a2', category: 'Stone', texture: 'noise' },
-  { name: 'Sand', color: '#e5d3a0', category: 'Terrain', texture: 'sand' },
-  { name: 'Timber', color: '#b58a57', category: 'Wood', texture: 'log' },
-  { name: 'Leaves', color: '#5e9255', category: 'Nature', texture: 'leaves' },
-  { name: 'Brick', color: '#bd7961', category: 'Masonry', texture: 'brick' },
+  { name: 'Grass', color: '#6fae3c', category: 'Nature', texture: 'grass' },
+  { name: 'Earth', color: '#86603f', category: 'Terrain', texture: 'noise' },
+  { name: 'Stone', color: '#868686', category: 'Stone', texture: 'noise' },
+  { name: 'Sand', color: '#dccd94', category: 'Terrain', texture: 'sand' },
+  { name: 'Timber', color: '#7d5f3c', category: 'Wood', texture: 'log' },
+  { name: 'Leaves', color: '#4ba033', category: 'Nature', texture: 'leaves' },
+  { name: 'Brick', color: '#a8553f', category: 'Masonry', texture: 'brick' },
   { name: 'Marble', color: '#dfddd1', category: 'Stone', texture: 'marble' },
-  { name: 'Oak Planks', color: '#bc935f', category: 'Wood', texture: 'planks' },
+  { name: 'Oak Planks', color: '#b08850', category: 'Wood', texture: 'planks' },
   { name: 'Dark Planks', color: '#725140', category: 'Wood', texture: 'planks' },
   { name: 'Birch Planks', color: '#dfc995', category: 'Wood', texture: 'planks' },
-  { name: 'Cobblestone', color: '#7a8584', category: 'Stone', texture: 'cobble' },
+  { name: 'Cobblestone', color: '#7b7b7b', category: 'Stone', texture: 'cobble' },
   { name: 'Mossy Stone', color: '#78927a', category: 'Stone', texture: 'moss' },
-  { name: 'Slate', color: '#505e6d', category: 'Stone', texture: 'noise' },
+  { name: 'Slate', color: '#4c5662', category: 'Stone', texture: 'noise' },
   { name: 'Limestone', color: '#d5c6a5', category: 'Stone', texture: 'noise' },
   { name: 'Sandstone', color: '#dbc18a', category: 'Masonry', texture: 'brick' },
   { name: 'Red Sand', color: '#c58a63', category: 'Terrain', texture: 'sand' },
-  { name: 'Gravel', color: '#99938e', category: 'Terrain', texture: 'cobble' },
-  { name: 'Snow', color: '#e9f2ee', category: 'Nature', texture: 'sand' },
+  { name: 'Gravel', color: '#8a8582', category: 'Terrain', texture: 'cobble' },
+  { name: 'Snow', color: '#f3f8fa', category: 'Nature', texture: 'sand' },
   { name: 'Ice', color: '#b0e1e9', category: 'Windows', texture: 'ice', transparent: true },
   { name: 'Glass', color: '#c2e9ed', category: 'Windows', texture: 'glass', transparent: true },
   { name: 'Amber Glass', color: '#f0c779', category: 'Windows', texture: 'glass', transparent: true },
@@ -30,12 +30,12 @@ export const BLOCKS = [
   { name: 'Terracotta', color: '#b87860', category: 'Masonry', texture: 'noise' },
   { name: 'Copper', color: '#b57650', category: 'Metal & Gems', texture: 'metal' },
   { name: 'Iron', color: '#b1bcc4', category: 'Metal & Gems', texture: 'metal' },
-  { name: 'Gold', color: '#e4c36b', category: 'Metal & Gems', texture: 'metal' },
-  { name: 'Amethyst', color: '#a18cc2', category: 'Metal & Gems', texture: 'gem' },
+  { name: 'Gold', color: '#f6d14a', category: 'Metal & Gems', texture: 'metal' },
+  { name: 'Amethyst', color: '#9a63e0', category: 'Metal & Gems', texture: 'gem' },
   { name: 'Basalt', color: '#464951', category: 'Stone', texture: 'noise' },
-  { name: 'Flower Meadow', color: '#82a95e', category: 'Nature', texture: 'flowers' },
-  { name: 'Hedge', color: '#42865c', category: 'Nature', texture: 'leaves' },
-  { name: 'Dark Timber', color: '#735539', category: 'Wood', texture: 'log' },
+  { name: 'Flower Meadow', color: '#6fae3c', category: 'Nature', texture: 'flowers' },
+  { name: 'Hedge', color: '#2f8a3a', category: 'Nature', texture: 'leaves' },
+  { name: 'Dark Timber', color: '#5c4730', category: 'Wood', texture: 'log' },
   { name: 'Polished Marble', color: '#f0e9dc', category: 'Stone', texture: 'marble' },
 ];
 
@@ -226,7 +226,7 @@ export const EXTRACTOR = object('Extractor', '#929cb7', 'Factory', 'machine', { 
 export const CONVEYOR = object('Conveyor', '#667580', 'Factory', 'conveyor', { machine: 'conveyor' }, 'arrow');
 export const PROCESSOR = object('Processor', '#78a99b', 'Factory', 'machine', { machine: 'processor' }, 'machine');
 export const STORAGE_BIN = object('Storage Bin', '#a98257', 'Factory', 'bin', { machine: 'storage' }, 'arrow');
-const ironOre = add('Iron Ore', '#8b7770', 'Resources', 'ore');
+const ironOre = add('Iron Ore', '#d9a98a', 'Resources', 'ore');
 const roughCrystal = add('Rough Crystal', '#ae9ac9', 'Resources', 'gem');
 export const FACTORY_RESOURCES = { ironOre, roughCrystal, iron: 29, stone: 3, brick: 7, amethyst: 31 };
 
@@ -284,7 +284,7 @@ for (const [name, color, texture] of [
   ['Peat', '#655441', 'noise'], ['Silt', '#b0a18a', 'sand'], ['Red Clay', '#af7865', 'noise'],
   ['White Clay', '#d6c9b5', 'noise'], ['Volcanic Ash', '#777a80', 'sand'], ['Coarse Sand', '#c7ae81', 'cobble'],
   ['River Pebbles', '#96a6a7', 'cobble'], ['Dry Soil', '#b18e67', 'noise'], ['Compost', '#594e3c', 'noise'],
-  ['Garden Soil', '#6a573f', 'noise'], ['Moss Carpet', '#718a50', 'leaves'], ['Alpine Turf', '#9cb47c', 'leaves'],
+  ['Garden Soil', '#6a573f', 'noise'], ['Moss Carpet', '#5a8a38', 'leaves'], ['Alpine Turf', '#7fae62', 'leaves'],
 ]) add(name, color, 'Terrain', texture);
 for (const [name, color] of [
   ['Fern', '#55966b'], ['Aloe', '#78a58a'], ['Lavender Plant', '#b1a2c9'], ['Sunflower Plant', '#e1c363'],
@@ -295,8 +295,8 @@ for (const [name, color] of [
   object(`Potted ${name}`, color, 'Garden', 'pot', { furniture: 'plant' }, 'flowers');
 }
 for (const [name, color] of [
-  ['Cedar Foliage', '#5a8963'], ['Willow Foliage', '#91aa65'], ['Cherry Blossom', '#d6a5b1'], ['Autumn Canopy', '#c49b58'],
-  ['Pine Needles', '#486c5c'], ['Maple Canopy', '#b87757'], ['Cypress Foliage', '#6c947c'], ['Bamboo Leaves', '#a1b56c'],
+  ['Cedar Foliage', '#5a8963'], ['Willow Foliage', '#91aa65'], ['Cherry Blossom', '#f0a6c6'], ['Autumn Canopy', '#d58a2c'],
+  ['Pine Needles', '#2f6b45'], ['Maple Canopy', '#c4482e'], ['Cypress Foliage', '#6c947c'], ['Bamboo Leaves', '#a1b56c'],
   ['Flowering Hedge', '#9dab79'], ['Berry Hedge', '#827e8b'], ['Dry Thatch', '#cdb877'], ['Straw Bale', '#d7bd77'],
 ]) add(name, color, 'Garden', name.includes('Thatch') || name.includes('Bale') ? 'cloth' : 'leaves');
 for (const [name, color, texture] of [
@@ -329,11 +329,11 @@ for (const [name, color] of [
   object(`${name} Tank`, color, 'Industrial', 'tank', {}, 'metal');
 }
 for (const [name, color, texture] of [
-  ['Copper Ore', '#b98565', 'ore'], ['Gold Ore', '#c4b078', 'ore'], ['Coal Seam', '#50545c', 'ore'],
+  ['Copper Ore', '#d9855a', 'ore'], ['Gold Ore', '#f2c230', 'ore'], ['Coal Seam', '#2b2d31', 'ore'],
   ['Sulfur Ore', '#c2b36c', 'ore'], ['Tin Ore', '#a0ada8', 'ore'], ['Zinc Ore', '#929fa3', 'ore'],
-  ['Ruby Matrix', '#b56e7e', 'gem'], ['Sapphire Matrix', '#6f8bb8', 'gem'], ['Jade', '#7aa88a', 'gem'],
+  ['Ruby Matrix', '#e03a56', 'gem'], ['Sapphire Matrix', '#3a6fe0', 'gem'], ['Jade', '#7aa88a', 'gem'],
   ['Citrine', '#d4b875', 'gem'], ['Rose Quartz', '#d2a7b0', 'gem'], ['Obsidian', '#4b4b65', 'gem'],
-  ['Salt Crystal', '#e3daca', 'gem'], ['Lapis', '#617fa8', 'gem'], ['Malachite', '#6e9a80', 'marble'],
+  ['Salt Crystal', '#e3daca', 'gem'], ['Lapis', '#2a4fc4', 'gem'], ['Malachite', '#6e9a80', 'marble'],
 ]) add(name, color, 'Resources', texture);
 for (const [name, form, color, texture] of [
   ['Writing Desk', 'desk', '#b69b76', 'planks'], ['Linen Sofa', 'sofa', '#a9b5b0', 'cloth'],
@@ -408,7 +408,7 @@ export function machinePorts(id) {
 }
 export const BUGGY_KIT = add('Trail Buggy Kit', '#78b59b', 'Vehicles', 'machine', { spawnVehicle: 'buggy', solid: false });
 export const TRUCK_KIT = add('Delivery Truck Kit', '#c6a164', 'Vehicles', 'crate', { spawnVehicle: 'truck', solid: false });
-export const SHALLOW_WATER = add('Wetland Water', '#64a8ae', 'Nature', 'water', { solid: false, transparent: true, water: true });
+export const SHALLOW_WATER = add('Wetland Water', '#3f76e4', 'Nature', 'water', { solid: false, transparent: true, water: true });
 export const REEDS = add('Wetland Reeds', '#b7b970', 'Nature', 'grassTop', { solid: false, floorSupport: true,
   parts: [box(0.28, 0, 0.38, 0.34, 0.8, 0.44), box(0.56, 0, 0.6, 0.62, 0.95, 0.66), box(0.68, 0, 0.3, 0.74, 0.65, 0.36)] });
 export const BLAST_CRATE = add('Blast Crate', '#ca9165', 'Creative tools', 'blastCrate', { blast: true });

@@ -22,6 +22,7 @@ import { createAmbientLife } from './ambient-life.js';
 import { createFishing } from './fishing.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
+import { createChunkTint, tintKind } from './biome-tint.js';
 import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, nearbyOutposts, outpostSite, LATEST_TERRAIN } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
 import { EditHistory } from './edit-history.js';
@@ -176,8 +177,7 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas: $('world'), antialias: false, powerPreference: 'high-performance' });
   renderer.setClearColor(0xa6cbd0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
@@ -193,9 +193,9 @@ async function start() {
   camera.rotation.order = 'YXZ';
   const heldTool = createHeldTool();
   heldTool.setTier(world.playState.backpack.pickaxe);
-  const daylight = new THREE.HemisphereLight(0xdcecff, 0x79745b, 2.4);
+  const daylight = new THREE.HemisphereLight(0xe4f0ff, 0xb4ab92, 1.75);
   scene.add(daylight);
-  const sun = new THREE.DirectionalLight(0xffefd0, 2.1);
+  const sun = new THREE.DirectionalLight(0xfff1d6, 1.45);
   sun.position.set(45, 70, 20);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -291,6 +291,8 @@ async function start() {
     }
     const parts = Array.from({ length: 3 }, () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [] }));
     const chunkLight = createChunkLighting(world, cx, cz, CHUNK);
+    const chunkTint = createChunkTint(world, cx, cz, CHUNK);
+    const tintOf = new Map();
     const maxY = world.height ?? HEIGHT;
     for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let y = 0; y < maxY; y++) {
       const block = world.get(x, y, z);
@@ -328,7 +330,13 @@ async function start() {
             } else {
               const [r, g, b] = chunkLight(x, y, z, n, v[i], fullOpaque);
               shades.push((r + g + b) / 3);
-              colors.push(r * shade, g * shade, b * shade);
+              let tr = 1, tg = 1, tb = 1;
+              const kind = tintOf.get(block) ?? tintOf.set(block, tintKind(definition) ?? '').get(block);
+              if (kind && n[1] >= 0) {
+                [tr, tg, tb] = chunkTint(x + v[i][0], z + v[i][2], kind);
+                if (kind === 'grass' && !n[1]) { tr = 1 + (tr - 1) * 0.5; tg = 1 + (tg - 1) * 0.5; tb = 1 + (tb - 1) * 0.5; }
+              }
+              colors.push(r * shade * tr, g * shade * tg, b * shade * tb);
             }
           }
           if (shades[0] + shades[2] > shades[1] + shades[3]) indices.push(base, base + 1, base + 3, base + 1, base + 2, base + 3);
@@ -432,7 +440,7 @@ async function start() {
   sea.position.set(32, 4.65, 32);
   sea.visible = !world.endless;
   scene.add(sea);
-  const cloudMaterial = new THREE.MeshLambertMaterial({ color: 0xf6f1dc });
+  const cloudMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const atmosphere = createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial });
   function syncTimePicker() {
     $('time-of-day').value = { day: '0', sunset: '300', night: '600', sunrise: '900' }[sampleDay(world.playState.time).phase];

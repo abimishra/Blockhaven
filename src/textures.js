@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BLOCKS } from './blocks.js';
 import { random } from './world.js';
+import { PLANT_KINDS, plantPixel } from './plant-textures.js';
 
 export function createBlockAtlas() {
   const tiles = [], sides = new Map(), tops = new Map(), shared = new Map();
@@ -14,6 +15,8 @@ export function createBlockAtlas() {
     if (BLOCKS[id].texture !== 'log' && BLOCKS[id].texture !== 'grass') continue;
     tops.set(id, tileIndex({ ...BLOCKS[id], texture: BLOCKS[id].texture === 'log' ? 'rings' : 'grassTop' }));
   }
+  // Plant sprites come last so every block tile keeps its original index and pixels.
+  const plantTiles = new Map(PLANT_KINDS.map(kind => [kind, tileIndex({ texture: `plant:${kind}`, color: '#ffffff' })]));
   const canvas = document.createElement('canvas');
   const columns = Math.min(64, tiles.length), rows = Math.ceil(tiles.length / columns);
   canvas.width = columns * 16;
@@ -31,7 +34,12 @@ export function createBlockAtlas() {
       const patch = Math.sin(Math.floor(x / 2) * 2.7 + Math.floor(y / 2) * 4.1);
       let shade = 0.83 + grain * 0.25 + patch * 0.055, alpha = 1;
       const kind = block.texture;
-      if (kind === 'grass') {
+      if (kind.startsWith('plant:')) {
+        const plantColor = plantPixel(kind.slice(6), x, y);
+        if (!plantColor) continue;
+        color.set(plantColor);
+        shade = 0.94 + grain * 0.12;
+      } else if (kind === 'grass') {
         const edge = 3 + ((x * 7 + (x % 3) * 2) % 5);
         if (y < edge) {
           color.set((x + y) % 3 === 0 ? '#72b53c' : '#5a9a2e');
@@ -151,7 +159,7 @@ export function createBlockAtlas() {
         if (x % 5 === 0) shade *= 0.7;
       }
       else if (kind === 'flowers') {
-        if ((x * 7 + y * 11) % 53 < 1) color.set(['#f6d93a', '#e8433f', '#ffffff', '#5b8ff0'][(x + y * 3) % 4]);
+        if ((x * 7 + y * 11) % 131 === 0) color.set(['#f6d93a', '#e8433f', '#ffffff', '#5b8ff0'][(x + y * 3) % 4]);
       } else if (kind === 'leaves') {
         const clump = Math.sin(Math.floor(x / 2) * 2.3 + Math.floor(y / 2) * 3.7) * 0.07;
         shade = 0.78 + grain * 0.4 + clump;
@@ -187,6 +195,7 @@ export function createBlockAtlas() {
     count: tiles.length,
     width: canvas.width,
     height: canvas.height,
+    plantTile: kind => plantTiles.get(kind),
     uvFor(tile, u, v) {
       return [(tile % columns + 0.015 + u * 0.97) / columns,
         (rows - 1 - Math.floor(tile / columns) + 0.015 + v * 0.97) / rows];

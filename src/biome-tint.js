@@ -21,15 +21,21 @@ const RADIUS = 2;
  * columns, so colours blend softly across biome borders and chunk edges.
  */
 export function createChunkTint(world, cx, cz, chunkSize = 16) {
-  if (!world.endless) return () => NEUTRAL;
+  if (!world.endless) {
+    const flat = () => NEUTRAL;
+    flat.biomeAt = () => 'Meadow';
+    return flat;
+  }
   const minX = cx * chunkSize - RADIUS, minZ = cz * chunkSize - RADIUS;
   const span = chunkSize + RADIUS * 2;
-  const tints = new Array(span * span);
+  const tints = new Array(span * span), biomes = new Array(span * span);
   for (let lx = 0; lx < span; lx++) for (let lz = 0; lz < span; lz++) {
-    tints[lx * span + lz] = BIOME_TINTS[terrainColumn(world.seed, minX + lx, minZ + lz, world.terrain).biome] ?? BIOME_TINTS.Meadow;
+    const biome = terrainColumn(world.seed, minX + lx, minZ + lz, world.terrain).biome;
+    biomes[lx * span + lz] = biome;
+    tints[lx * span + lz] = BIOME_TINTS[biome] ?? BIOME_TINTS.Meadow;
   }
   const cache = new Map();
-  return (cornerX, cornerZ, kind) => {
+  const tint = (cornerX, cornerZ, kind) => {
     const key = `${cornerX},${cornerZ},${kind}`;
     let value = cache.get(key);
     if (!value) {
@@ -38,14 +44,16 @@ export function createChunkTint(world, cx, cz, chunkSize = 16) {
       for (let dx = -RADIUS; dx < RADIUS; dx++) for (let dz = -RADIUS; dz < RADIUS; dz++) {
         const lx = cornerX + dx - minX, lz = cornerZ + dz - minZ;
         if (lx < 0 || lz < 0 || lx >= span || lz >= span) continue;
-        const tint = tints[lx * span + lz][kind];
-        value[0] += tint[0]; value[1] += tint[1]; value[2] += tint[2]; count++;
+        const entry = tints[lx * span + lz][kind];
+        value[0] += entry[0]; value[1] += entry[1]; value[2] += entry[2]; count++;
       }
       value = count ? value.map(v => v / count) : NEUTRAL;
       cache.set(key, value);
     }
     return value;
   };
+  tint.biomeAt = (x, z) => biomes[(x - minX) * span + (z - minZ)] ?? 'Meadow';
+  return tint;
 }
 
 /** Which blocks pick up a biome tint: 'grass' for turf, 'leaf' for foliage, otherwise none. */

@@ -23,6 +23,7 @@ import { createFishing } from './fishing.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
 import { createChunkTint, tintKind } from './biome-tint.js';
+import { appendPlant, caneHeight, createPlantMaterial, groundKind, hash3, lilyPadFor, plantFor, wind } from './plants.js';
 import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, nearbyOutposts, outpostSite, LATEST_TERRAIN } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
 import { EditHistory } from './edit-history.js';
@@ -212,6 +213,7 @@ async function start() {
   const atlas = createBlockAtlas();
   const material = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true });
   const glassMaterial = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const plantMaterial = createPlantMaterial(atlas.texture);
   const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffc36c });
   const torchLighting = createTorchLighting(scene);
   torchLighting.refresh(world);
@@ -289,10 +291,40 @@ async function start() {
       scene.remove(old);
       old.traverse(child => { if (child.isMesh) child.geometry.dispose(); });
     }
-    const parts = Array.from({ length: 3 }, () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [] }));
+    const parts = Array.from({ length: 4 }, () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [], sways: [] }));
     const chunkLight = createChunkLighting(world, cx, cz, CHUNK);
     const chunkTint = createChunkTint(world, cx, cz, CHUNK);
     const tintOf = new Map();
+    const plantSeed = world.seed ?? 0;
+    const sparsePlants = Number($('quality').value) < 1;
+    const plantOffset = (wx, wz) => [wx - cx * CHUNK, wz - cz * CHUNK];
+    const addDecor = (x, y, z, block, definition, waterBlock) => {
+      const ground = waterBlock ? null : groundKind(definition);
+      if (!waterBlock && !ground) return;
+      if (world.get(x, y + 1, z) !== 0 || world.isEdited(x, y, z)) return;
+      const [lx, lz] = plantOffset(x, z);
+      const biome = chunkTint.biomeAt(x, z);
+      if (waterBlock) {
+        if (lilyPadFor({ biome, seed: plantSeed, x, y, z })) {
+          appendPlant(parts[3], atlas, 'lilypad', { lx, y, lz, wx: x, wz: z, light: chunkLight(x, y, z, [0, 1, 0], [0, 1, 0], false), seed: plantSeed, offsetY: 0.86 });
+        }
+        return;
+      }
+      if (y + 1 >= (world.height ?? HEIGHT)) return;
+      const nearWater = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => isWater(world.get(x + dx, y, z + dz)) || isWater(world.get(x + dx, y - 1, z + dz)));
+      const kind = plantFor({ biome, ground, seed: plantSeed, x, y, z, nearWater });
+      if (!kind || (sparsePlants && kind !== 'cane' && hash3(plantSeed ^ 0x11, x, z, y) < 0.5)) return;
+      const light = chunkLight(x, y + 1, z, [0, 1, 0], [0, 1, 0], false);
+      const tint = chunkTint(x, z, 'grass');
+      if (kind === 'cane') {
+        const count = caneHeight(plantSeed, x, y, z);
+        for (let i = 0; i < count; i++) {
+          appendPlant(parts[3], atlas, kind, { lx, y: y + 1, lz, wx: x, wz: z, light, tint, seed: plantSeed, offsetY: i, swayFrom: i / count, swayTo: (i + 1) / count });
+        }
+        return;
+      }
+      appendPlant(parts[3], atlas, kind, { lx, y: y + 1, lz, wx: x, wz: z, light, tint, seed: plantSeed });
+    };
     const maxY = world.height ?? HEIGHT;
     for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let y = 0; y < maxY; y++) {
       const block = world.get(x, y, z);
@@ -300,6 +332,7 @@ async function start() {
       const definition = BLOCKS[block], shapes = blockShapes(block, world, x, y, z);
       const waterBlock = isWater(block);
       const waterTop = waterBlock && !isWater(world.get(x, y + 1, z)) ? 0.86 : 1;
+      addDecor(x, y, z, block, definition, waterBlock);
       for (const rawBounds of shapes) {
         const bounds = waterBlock ? { min: rawBounds.min, max: [rawBounds.max[0], waterTop, rawBounds.max[2]] } : rawBounds;
         const { positions, normals, uvs, colors, indices } = parts[bounds.emissive ? 2 : Number(Boolean(definition.transparent))];
@@ -345,18 +378,19 @@ async function start() {
       }
     }
     const group = new THREE.Group();
-    parts.forEach(({ positions, normals, uvs, colors, indices }, part) => {
+    parts.forEach(({ positions, normals, uvs, colors, indices, sways }, part) => {
       if (!indices.length) return;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
       geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      if (part === 3) geometry.setAttribute('sway', new THREE.Float32BufferAttribute(sways, 1));
       geometry.setIndex(indices);
       geometry.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geometry, part === 2 ? flameMaterial : part ? glassMaterial : material);
+      const mesh = new THREE.Mesh(geometry, part === 3 ? plantMaterial : part === 2 ? flameMaterial : part ? glassMaterial : material);
       mesh.castShadow = part === 0;
-      mesh.receiveShadow = part !== 2;
+      mesh.receiveShadow = part < 2;
       mesh.position.set(cx * CHUNK, 0, cz * CHUNK);
       group.add(mesh);
     });
@@ -2207,6 +2241,8 @@ async function start() {
     $('day-phase').textContent = wState.kind !== 'clear' ? `${day.phase} · ${wState.kind}` : day.phase;
     $('day-phase').dataset.time = world.playState.time.toFixed(2);
     previousPosition.set(player.x, player.z);
+    wind.time.value = now / 1000;
+    wind.strength.value += ((wState.kind === 'rain' ? 1.9 : 1) - wind.strength.value) * Math.min(1, dt * 0.6);
     renderer.render(scene, camera);
     if (playing && !drivingId && !ridingId) {
       renderer.autoClear = false;

@@ -40,7 +40,7 @@ const MUSIC_PHRASES = [
  * After suspend(), call enable() on the next play gesture.
  */
 export function createGameAudio({ onError } = {}) {
-  let context, master, noiseBuffer, rainNodes = null, muted = true, paused = true, disposed = false, stride = 0, revision = 0;
+  let context, master, noiseBuffer, rainNodes = null, windNodes = null, waterCooldown = 2, muted = true, paused = true, disposed = false, stride = 0, revision = 0;
   let musicEnabled = true, musicCooldown = 3.5, phraseIndex = 0, chordIndex = 0, natureCooldown = 6;
   const voices = new Set();
   const musicVoices = new Set();
@@ -76,7 +76,7 @@ export function createGameAudio({ onError } = {}) {
     noiseBuffer = buffer;
     return buffer;
   }
-  function triggerNoiseFoley({ filter = 1200, q = 1, duration = 0.09, gain = 0.12, filterType = 'bandpass', delay = 0 }) {
+  function triggerNoiseFoley({ filter = 1200, q = 1, duration = 0.09, gain = 0.12, filterType = 'bandpass', delay = 0, attack = 0.015 }) {
     if (!hasRichWebAudio()) return;
     try {
       const buffer = ensureNoiseBuffer();
@@ -91,7 +91,7 @@ export function createGameAudio({ onError } = {}) {
       biquad.Q.setValueAtTime(q, now);
       const env = context.createGain();
       env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(gain, now + Math.min(0.015, duration * 0.25));
+      env.gain.linearRampToValueAtTime(gain, now + Math.min(attack, duration * 0.4));
       env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       source.connect(biquad);
       biquad.connect(env);
@@ -140,6 +140,14 @@ export function createGameAudio({ onError } = {}) {
       musicVoices.add(voice);
     } catch { /* ignore */ }
   }
+  function stopWind() {
+    if (!windNodes) return;
+    try { windNodes.source.stop(); } catch {}
+    windNodes.source.disconnect();
+    windNodes.filter.disconnect();
+    windNodes.gain.disconnect();
+    windNodes = null;
+  }
   function stopRain() {
     if (!rainNodes) return;
     try { rainNodes.source.stop(); } catch {}
@@ -152,6 +160,7 @@ export function createGameAudio({ onError } = {}) {
     stride = 0;
     lastPlayed.clear();
     stopRain();
+    stopWind();
     if (master) master.gain.setValueAtTime(0, context.currentTime);
     for (const voice of [...voices]) {
       voice.oscillator.stop();
@@ -327,13 +336,69 @@ export function createGameAudio({ onError } = {}) {
         rainNodes.gain.gain.setValueAtTime(level * 0.085, context.currentTime);
       } catch { stopRain(); }
     },
+    /** A soft, breathing breeze: level 0..1 swells and ebbs smoothly (0 stops it). */
+    setWindAmbience(level) {
+      const strength = Math.max(0, Math.min(1, Number(level) || 0));
+      if (disposed || muted || paused || !hasRichWebAudio() || context?.state !== 'running' || strength < 0.02) { stopWind(); return; }
+      try {
+        if (!windNodes) {
+          const buffer = ensureNoiseBuffer();
+          if (!buffer) return;
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+          const filter = context.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(420, context.currentTime);
+          filter.Q.setValueAtTime(0.45, context.currentTime);
+          const gain = context.createGain();
+          gain.gain.setValueAtTime(0.0001, context.currentTime);
+          source.connect(filter);
+          filter.connect(gain);
+          gain.connect(master);
+          source.start();
+          windNodes = { source, filter, gain };
+        }
+        windNodes.filter.frequency.setTargetAtTime(300 + strength * 380, context.currentTime, 0.7);
+        windNodes.gain.gain.setTargetAtTime(strength * 0.05, context.currentTime, 0.8);
+      } catch { stopWind(); }
+    },
+    /** Gentle lapping and little bubbles while the player stands near water. */
+    updateWaterAmbience(dt, near = false) {
+      if (disposed || muted || paused || !near || !hasRichWebAudio() || context?.state !== 'running') return;
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      waterCooldown -= Math.min(dt, 0.5);
+      if (waterCooldown > 0) return;
+      triggerNoiseFoley({ filter: 520, q: 0.7, duration: 0.95, gain: 0.05, filterType: 'lowpass', attack: 0.3 });
+      triggerNoiseFoley({ filter: 1350, q: 1.2, duration: 0.26, gain: 0.028, delay: 0.32, attack: 0.05 });
+      waterCooldown = 2.4 + Math.random() * 2.2;
+    },
     updateNatureAmbience(dt, { phase = 'day', underground = false, raining = false } = {}) {
-      if (disposed || muted || paused || underground || raining || !hasRichWebAudio() || context?.state !== 'running') return;
+      if (disposed || muted || paused || (raining && !underground) || !hasRichWebAudio() || context?.state !== 'running') return;
       if (!Number.isFinite(dt) || dt <= 0) return;
       natureCooldown -= Math.min(dt, 0.5);
       if (natureCooldown > 0) return;
       try {
         const now = context.currentTime;
+        if (underground) {
+          // A cave drip: a bright droplet that falls in pitch, then a faint lower echo.
+          const pitch = 1150 + Math.random() * 700;
+          for (let i = 0; i < 2; i++) {
+            const osc = context.createOscillator(), env = context.createGain();
+            const start = now + i * 0.14, level = i ? 0.006 : 0.02, tone = pitch * (i ? 0.82 : 1);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(tone * 1.5, start);
+            osc.frequency.exponentialRampToValueAtTime(tone, start + 0.05);
+            env.gain.setValueAtTime(0.0001, start);
+            env.gain.linearRampToValueAtTime(level, start + 0.005);
+            env.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+            osc.connect(env); env.connect(master);
+            osc.onended = () => { osc.disconnect(); env.disconnect(); };
+            osc.start(start); osc.stop(start + 0.24);
+          }
+          natureCooldown = 2.5 + Math.random() * 6;
+          return;
+        }
         if (phase === 'night') {
           // Gentle distant evening cricket chirp (two brief warm pulses)
           for (let i = 0; i < 2; i++) {

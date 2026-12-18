@@ -947,7 +947,10 @@ recordings:
 - **Natural Foley:** footsteps, mining and building change with the surface you
   touch (grass, stone, wood, sand, snow, water or crystal), plus jumps, landings,
   splashes, doors, crafting, pickups and creature calls.
-- **Ambience:** gentle rain, woodland birdsong by day and evening crickets.
+- **Ambience:** a soft breeze that swells and ebbs (stronger when you fly, in forests
+  and in rain), gentle lapping and little bubbles near ponds, rivers and lakes,
+  drips that echo in caves, gentle rain, woodland birdsong by day and evening
+  crickets.
 - **Music:** slow, original ambient piano phrases drift in and out.
 
 Turn **Sound** and **Music** off separately in the menu. There is no voice chat or
@@ -1066,7 +1069,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/discoveries.js`: nearby landmark discovery and bounded journal records.
 - `src/play-state.js`: backward-compatible clock, companion and journal save validation.
 - `src/atmosphere.js`: saved-time sky, sun, moon, stars, clouds and underground lighting.
-- `src/audio.js`: gesture-enabled synthesized Foley, ambience and ambient piano music with bounded voices.
+- `src/audio.js`: gesture-enabled synthesized Foley, ambience (wind, water, cave drips, rain, birds, crickets) and ambient piano music with bounded voices.
 - `src/companion-state.js`: validated named companion snapshots.
 - `src/world-library.js`: transactional IndexedDB world snapshots and migration.
 - `src/lighting.js`: capped nearby torch lights.

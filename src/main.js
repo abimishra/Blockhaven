@@ -2101,6 +2101,18 @@ async function start() {
   }
   let last = performance.now(), accumulator = 0, hudTick = 0, headBob = 0;
   let thirdPersonHidden = false;
+  let waterProbe = { x: NaN, z: NaN, near: false, at: 0 };
+  // Is there water within a few blocks? Checked a couple of times a second, not every frame.
+  function isNearWater(position) {
+    const now = performance.now();
+    if (now - waterProbe.at < 500 && Math.hypot(position.x - waterProbe.x, position.z - waterProbe.z) < 1) return waterProbe.near;
+    let near = false;
+    for (let dx = -5; dx <= 5 && !near; dx += 2) for (let dz = -5; dz <= 5 && !near; dz += 2) for (let dy = -2; dy <= 1; dy++) {
+      if (isWater(world.get(Math.floor(position.x) + dx, Math.floor(position.y) + dy, Math.floor(position.z) + dz))) { near = true; break; }
+    }
+    waterProbe = { x: position.x, z: position.z, near, at: now };
+    return near;
+  }
   // Top solid block of a column near the player, for creatures that hover above the ground.
   function surfaceHeight(x, z) {
     const bx = Math.floor(x), bz = Math.floor(z);
@@ -2316,6 +2328,8 @@ async function start() {
     sunBearing.set(sun.position.x - player.x, 0, sun.position.z - player.z);
     rainbow.update(dt, player, sunBearing, { raining: wState.kind === 'rain' && wState.intensity > 0.05, phase: day.phase, hidden: !playing || underground || underwater });
     audio.setRainAmbience(playing && wState.kind === 'rain' ? wState.intensity : 0);
+    const breeze = 0.3 + Math.sin(now * 0.00023) * 0.2 + Math.sin(now * 0.00061 + 1.3) * 0.1 + (builder.flying ? 0.16 : 0) + (currentBiome === 'Forest' ? 0.06 : 0) + wState.intensity * 0.35;
+    audio.setWindAmbience(playing && !underground && !underwater ? breeze : 0);
     if (scene.fog) {
       scene.fog.near = underwater ? 2 : 62 - wState.intensity * 18;
       scene.fog.far = underwater ? 18 : 152 - wState.intensity * 32;
@@ -2328,6 +2342,7 @@ async function start() {
       embers.update(dt, torchLighting.near(player, 14));
       audio.updateMusic(dt, { phase: day.phase, underground });
       audio.updateNatureAmbience(dt, { phase: day.phase, underground, raining: wState.kind === 'rain' });
+      audio.updateWaterAmbience(dt, !underwater && isNearWater(player));
     }
     $('day-phase').textContent = wState.kind !== 'clear' ? `${day.phase} · ${wState.kind}` : day.phase;
     $('day-phase').dataset.time = world.playState.time.toFixed(2);

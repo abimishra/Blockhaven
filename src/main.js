@@ -28,10 +28,11 @@ import { EditHistory } from './edit-history.js';
 import { createAtmosphere, sampleDay, DAY_LENGTH } from './atmosphere.js';
 import { createGameAudio } from './audio.js';
 import { discoverRuin, discoverVillage, discoverOutpost } from './discoveries.js';
-import { PICKAXE_TIERS, collectMinedBlock, consumeBackpackItem, addBackpackItem, getItemCount, itemInfo, normalizeBlockItemId, totalBackpackCount, awardDiscoveryLoot, awardHarvestLoot } from './backpack-state.js';
-import { RECIPES, canCraft, craftRecipe, isGearOwned } from './crafting.js';
+import { PICKAXE_TIERS, collectMinedBlock, consumeBackpackItem, addBackpackItem, getItemCount, itemInfo, normalizeBlockItemId, totalBackpackCount, awardDiscoveryLoot, awardHarvestLoot, grantStarterKit } from './backpack-state.js';
+import { RECIPES, canCraft, craftRecipe, isGearOwned, missingIngredients, craftableRecipes } from './crafting.js';
 import { isChestBlock, getChestItems, depositToChest, withdrawFromChest, pruneMissingChests } from './storage-state.js';
 import { isWaystoneBlock, registerWaystone, pruneMissingWaystones, findWaystoneArrival } from './waystones-state.js';
+import { setHome, homeCell, naturalSpawn } from './home-state.js';
 import { createLocalId } from './local-id.js';
 import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
@@ -72,7 +73,19 @@ async function offlineSetup() {
     return;
   }
   try {
+    // Only an *update* (a page that already had a worker) should trigger the refresh flow.
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      refreshing = true;
+      // Safe to refresh from the menu; during play, never yank the world away from a child.
+      if ($('hud').hidden) location.reload();
+      else toast('A newer Blockhaven is ready! Pause the game and reload the page to get it.');
+    });
     const registration = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+    registration.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) registration.update().catch(() => {}); });
     const watch = worker => {
       if (!worker) return;
       const update = () => {
@@ -925,18 +938,32 @@ async function start() {
       btn.type = 'button'; btn.textContent = isHere ? 'Here' : 'Travel';
       btn.disabled = Boolean(isHere);
       btn.addEventListener('click', () => {
-        const arrival = findWaystoneArrival(world, stone.cell, collides);
-        player.x = arrival.x; player.y = arrival.y; player.z = arrival.z;
-        velocity = 0; grounded = false; flightY = player.y;
-        streamTerrain(true); resetCreatures(); markDirty(); save();
         $('waystone-dialog').close();
-        audio.play('craft');
-        toast(`Traveled to ${stone.name}!`);
+        teleportTo(stone.cell, `Traveled to ${stone.name}!`);
       });
       li.append(span, btn);
       return li;
     }));
   }
+  function teleportTo(cell, message) {
+    if (drivingId) { toast('Hop out of the vehicle first, then try again.'); return false; }
+    if (ridingId) { toast('Hop off your horse first, then try again.'); return false; }
+    fishing.cancel();
+    particles.burst([Math.floor(player.x), Math.floor(player.y), Math.floor(player.z)], '#ffd56b', 14);
+    const arrival = findWaystoneArrival(world, cell, collides);
+    player.x = arrival.x; player.y = arrival.y; player.z = arrival.z;
+    velocity = 0; grounded = false; flightY = player.y;
+    streamTerrain(true); resetCreatures(); markDirty(); save();
+    particles.burst([Math.floor(player.x), Math.floor(player.y), Math.floor(player.z)], '#ffd56b', 14);
+    audio.play('craft');
+    toast(message);
+    return true;
+  }
+  $('home-toggle').addEventListener('click', () => {
+    if (!playing) return;
+    const home = homeCell(world, naturalSpawn(world));
+    teleportTo(home.cell, home.isBed ? 'Welcome home! Your bed is right here.' : 'Welcome home to the starting meadow! Sleep in a bed to make it your new home.');
+  });
   $('waystone-form').addEventListener('submit', event => {
     event.preventDefault();
     if (!waystoneCell) return;
@@ -1027,63 +1054,103 @@ async function start() {
       return btn;
     }));
   }
+  function recipeIcon(recipe) {
+    if (recipe.gear?.pickaxe) return PICKAXE_TIERS[recipe.gear.pickaxe]?.color || '#d6ea9e';
+    if (recipe.gear) return '#f3d38a';
+    return itemInfo(recipe.output[0])?.color || '#d6ea9e';
+  }
   function renderCraft() {
     const bp = world.playState.backpack;
-    const categories = ['All', 'Basics', 'Smelting', 'Tools & Gear', 'Building & Kits'];
-    $('craft-tabs').replaceChildren(...categories.map(cat => {
+    const readyCount = craftableRecipes(bp).length;
+    const tabs = [['now', `✨ Can make now (${readyCount})`], ['All', 'All'], ['Basics', 'Basics'], ['Smelting', 'Smelting'], ['Tools & Gear', 'Tools & Gear'], ['Building & Kits', 'Building & Kits']];
+    $('craft-tabs').replaceChildren(...tabs.map(([key, label]) => {
       const btn = document.createElement('button');
-      btn.type = 'button'; btn.textContent = cat;
-      btn.setAttribute('aria-pressed', String(cat === craftCategory));
-      btn.addEventListener('click', () => { craftCategory = cat; renderCraft(); });
+      btn.type = 'button'; btn.textContent = label;
+      btn.setAttribute('aria-pressed', String(key === craftCategory));
+      btn.addEventListener('click', () => { craftCategory = key; renderCraft(); });
       return btn;
     }));
-    const visible = RECIPES.filter(r => craftCategory === 'All' || r.category === craftCategory);
+    $('craft-summary').textContent = readyCount
+      ? `You can make ${readyCount} thing${readyCount === 1 ? '' : 's'} right now! Tap a green Craft button.`
+      : 'Nothing is ready yet. Gather the materials shown in orange (the hints tell you where), then come back!';
+    let visible = craftCategory === 'now' ? RECIPES.filter(r => canCraft(bp, r.id, 1)) : RECIPES.filter(r => craftCategory === 'All' || r.category === craftCategory);
+    visible = [...visible].sort((a, b) => Number(canCraft(bp, b.id, 1)) - Number(canCraft(bp, a.id, 1)));
+    if (!visible.length) {
+      const empty = document.createElement('div');
+      empty.className = 'craft-card';
+      empty.innerHTML = '<p class="craft-desc">Nothing to craft here yet. Look at the <b>All</b> tab to see what each recipe needs.</p>';
+      const all = document.createElement('button');
+      all.type = 'button'; all.textContent = 'Show all recipes';
+      all.addEventListener('click', () => { craftCategory = 'All'; renderCraft(); });
+      empty.append(all);
+      $('craft-list').replaceChildren(empty);
+      return;
+    }
     $('craft-list').replaceChildren(...visible.map(recipe => {
       const ready = canCraft(bp, recipe.id, 1);
       const owned = isGearOwned(bp, recipe);
       const card = document.createElement('div');
       card.className = `craft-card${ready ? ' craft-ready' : ''}`;
       const outLabel = recipe.gear ? 'Upgrade' : `×${recipe.output[1]}`;
-      card.innerHTML = `<div class="craft-head"><strong>${recipe.name}</strong><span>${owned ? '✓ Owned' : outLabel}</span></div><p class="craft-desc">${recipe.description}</p>`;
+      card.innerHTML = `<div class="craft-head"><span class="craft-icon" style="background:${recipeIcon(recipe)}"></span><strong>${recipe.name}</strong><span>${owned ? '✓ Owned' : outLabel}</span></div><p class="craft-desc">${recipe.description}</p>`;
       const ingRow = document.createElement('div');
       ingRow.className = 'craft-ingredients';
       for (const [key, need] of recipe.inputs) {
         const have = getItemCount(bp, key), info = itemInfo(key);
         const pill = document.createElement('span');
         pill.className = `craft-ing ${have >= need ? 'ok' : 'missing'}`;
-        pill.textContent = `${info?.name || key} ${have}/${need}`;
+        pill.innerHTML = `<i class="bp-swatch mini" style="background:${info?.color || '#888'}"></i>${info?.name || key} ${have}/${need}`;
         ingRow.append(pill);
+      }
+      card.append(ingRow);
+      if (!ready && !owned) {
+        for (const miss of missingIngredients(bp, recipe, 1)) {
+          const hint = document.createElement('p');
+          hint.className = 'craft-hint';
+          hint.textContent = `Need ${miss.short} more ${itemInfo(miss.key)?.name || miss.key}${miss.hint ? ` — ${miss.hint}` : ''}`;
+          card.append(hint);
+        }
       }
       const actions = document.createElement('div');
       actions.className = 'craft-actions';
       const craftOne = document.createElement('button');
-      craftOne.type = 'button'; craftOne.textContent = owned ? 'Equipped' : 'Craft';
+      craftOne.type = 'button';
+      craftOne.textContent = owned ? '✓ Equipped' : ready ? 'Craft!' : 'Need more';
       craftOne.disabled = !ready;
-      craftOne.addEventListener('click', () => {
-        const res = craftRecipe(bp, recipe.id, 1);
-        $('craft-message').textContent = res.error || `Crafted ${res.crafted}${res.count > 1 ? ` ×${res.count}` : ''}!`;
-        if (!res.error) { audio.play('craft'); syncBackpackUI(); markDirty(); save(); }
+      const celebrate = res => {
+        $('craft-message').textContent = res.error || `🎉 You made ${res.crafted}${res.count > 1 ? ` ×${res.count}` : ''}! It is in your Backpack.`;
+        if (!res.error) {
+          audio.play('craft'); syncBackpackUI(); markDirty(); save();
+          particles.burst([Math.floor(player.x), Math.floor(player.y + 1), Math.floor(player.z)], recipeIcon(recipe), 14);
+          gameEvents.emit('craft');
+        }
         renderCraft();
-      });
+      };
+      craftOne.addEventListener('click', () => celebrate(craftRecipe(bp, recipe.id, 1)));
       actions.append(craftOne);
       if (!recipe.gear) {
         const craftFive = document.createElement('button');
         craftFive.type = 'button'; craftFive.textContent = 'Craft ×5';
         craftFive.disabled = !canCraft(bp, recipe.id, 5);
-        craftFive.addEventListener('click', () => {
-          const res = craftRecipe(bp, recipe.id, 5);
-          $('craft-message').textContent = res.error || `Crafted ${res.crafted} ×${res.count}!`;
-          if (!res.error) { audio.play('craft'); syncBackpackUI(); markDirty(); save(); }
-          renderCraft();
-        });
+        craftFive.addEventListener('click', () => celebrate(craftRecipe(bp, recipe.id, 5)));
         actions.append(craftFive);
       }
-      card.append(ingRow, actions);
+      card.append(actions);
       return card;
     }));
   }
   function openBackpack(options) { openUtilityDialog('backpack-dialog', () => { renderBackpack(); $('backpack-message').textContent = ''; }, options); }
-  function openCraft(options) { openUtilityDialog('craft-dialog', () => { renderCraft(); $('craft-message').textContent = ''; }, options); }
+  function openCraft(options) {
+    openUtilityDialog('craft-dialog', () => {
+      const bp = world.playState.backpack;
+      const granted = grantStarterKit(bp);
+      if (granted.length) { syncBackpackUI(); markDirty(); }
+      craftCategory = craftableRecipes(bp).length ? 'now' : 'All';
+      renderCraft();
+      $('craft-message').textContent = granted.length
+        ? `🎁 A starter bundle was added to your Backpack: ${granted.map(g => `${g.name} ×${g.count}`).join(', ')}.` : '';
+    }, options);
+  }
   $('backpack-toggle').addEventListener('click', () => openBackpack());
   $('craft-toggle').addEventListener('click', () => openCraft());
   $('backpack-to-craft').addEventListener('click', () => {
@@ -1516,9 +1583,10 @@ async function start() {
     }
     if (definition?.furniture === 'bed') {
       world.playState.time = 960; // Peaceful sunrise
+      setHome(world.playState, hit.cell);
       syncTimePicker(); markDirty(); save();
       audio.play('friend');
-      toast('Rested peacefully until morning sunrise!');
+      toast('Good morning! Your bed is now your home. Tap 🏠 Home any time to come back.');
       return;
     }
     if (isWaystoneBlock(world.get(...hit.cell))) {

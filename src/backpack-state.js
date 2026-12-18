@@ -2,6 +2,20 @@ import { BLOCKS, DOOR, WORLD_BLOCKS } from './blocks.js';
 
 export const MAX_ITEM_STACK = 99_999;
 
+// A friendly first bundle so the Crafting Bench works the very first time it opens.
+export const STARTER_KIT = [['b:5', 8], ['b:3', 8], ['b:4', 4], ['i:coal', 4], ['i:stick', 4]];
+
+export function grantStarterKit(backpack) {
+  if (!backpack || backpack.starterGiven) return [];
+  backpack.starterGiven = true;
+  const granted = [];
+  for (const [key, amount] of STARTER_KIT) {
+    const added = addBackpackItem(backpack, key, amount);
+    if (added > 0) granted.push({ key, name: itemInfo(key)?.name ?? key, count: added });
+  }
+  return granted;
+}
+
 export const SPECIAL_ITEMS = {
   'i:stick': { name: 'Wooden Stick', color: '#b58a57', category: 'Material' },
   'i:coal': { name: 'Coal Lump', color: '#424750', category: 'Fuel' },
@@ -27,7 +41,7 @@ export const PICKAXE_TIERS = {
 };
 
 export function defaultBackpack() {
-  return { items: {}, pickaxe: 'wood', compass: false, lanternCharm: false, fishingRod: false, mode: 'creative' };
+  return { items: {}, pickaxe: 'wood', compass: false, lanternCharm: false, fishingRod: false, starterGiven: false, mode: 'creative' };
 }
 
 export function normalizeBlockItemId(blockId) {
@@ -79,10 +93,11 @@ export function restoreBackpack(data) {
   const compass = data.compass ?? false;
   const lanternCharm = data.lanternCharm ?? false;
   const fishingRod = data.fishingRod ?? false;
-  if (typeof compass !== 'boolean' || typeof lanternCharm !== 'boolean' || typeof fishingRod !== 'boolean') throw new Error('The world contains invalid gear flags.');
+  const starterGiven = data.starterGiven ?? false;
+  if (typeof compass !== 'boolean' || typeof lanternCharm !== 'boolean' || typeof fishingRod !== 'boolean' || typeof starterGiven !== 'boolean') throw new Error('The world contains invalid gear flags.');
   const mode = data.mode ?? 'creative';
   if (mode !== 'creative' && mode !== 'adventure') throw new Error('The world contains an invalid play mode.');
-  return { items, pickaxe, compass, lanternCharm, fishingRod, mode };
+  return { items, pickaxe, compass, lanternCharm, fishingRod, starterGiven, mode };
 }
 
 export function getItemCount(backpack, key) {

@@ -1,6 +1,36 @@
 import { DOOR, FENCE, LANTERN, ROVER_KIT, BUGGY_KIT, ROWBOAT_KIT, SIGN, STAIRS, TORCH, WORLD_BLOCKS } from './blocks.js';
 import { PICKAXE_TIERS, addBackpackItem, consumeBackpackItem, getItemCount, itemInfo } from './backpack-state.js';
 
+// Kid-friendly "where do I get that?" hints shown for anything you are missing.
+export const ITEM_HINTS = {
+  'b:5': 'Chop a tree trunk',
+  'b:35': 'Chop a dark pine tree',
+  'b:9': 'Craft Oak Planks from Timber',
+  'b:3': 'Mine gray stone',
+  'b:4': 'Dig sand (deserts and beaches)',
+  'i:stick': 'Craft Sticks from Oak Planks',
+  'i:coal': 'Mine black Coal Seam underground',
+  'i:iron_ingot': 'Smelt Iron Ore with coal',
+  'i:copper_ingot': 'Smelt Copper Ore with coal',
+  'i:gold_ingot': 'Smelt Gold Ore with coal',
+  'i:crystal_shard': 'Mine glowing crystals deep down',
+  'b:21': 'Craft Clear Glass from sand',
+};
+for (const [key, hint] of [[`b:${WORLD_BLOCKS.ironOre}`, 'Mine rusty Iron Ore underground'], [`b:${WORLD_BLOCKS.copperOre}`, 'Mine orange Copper Ore underground'], [`b:${WORLD_BLOCKS.goldOre}`, 'Mine yellow Gold Ore deep down'], [`b:${TORCH}`, 'Craft Torches from sticks and coal']]) ITEM_HINTS[key] = hint;
+
+/** What is still missing for a recipe: [{ key, have, need, short, hint }]. */
+export function missingIngredients(backpack, recipe, times = 1) {
+  return recipe.inputs.map(([key, need]) => {
+    const have = getItemCount(backpack, key);
+    return { key, have, need: need * times, short: Math.max(0, need * times - have), hint: ITEM_HINTS[key] ?? null };
+  }).filter(entry => entry.short > 0);
+}
+
+/** Recipes you can make right now, best first (used for the bench's default tab). */
+export function craftableRecipes(backpack) {
+  return RECIPES.filter(recipe => canCraft(backpack, recipe.id, 1));
+}
+
 export const RECIPES = [
   // Basics
   { id: 'oak_planks', name: 'Oak Planks', category: 'Basics', inputs: [['b:5', 1]], output: ['b:9', 4], description: 'Split timber logs into versatile building planks.' },

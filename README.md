@@ -57,8 +57,24 @@ Clearing the browser's site data shows the first-time guide again.
 
 ## What you can do
 
-- Explore streamed forest, meadow, desert, snowy mountains, wetlands and mesas,
-  with hills, beaches, trees, caves and editable villages in new worlds.
+- Explore streamed 64-block-tall worlds across eight land biomes (forest, meadow,
+  cherry grove, pine taiga, snowy mountains, desert, reed wetlands and redrock
+  mesas) plus winding rivers, lakes, underground ore & crystal veins, ancient
+  ruins, explorer outposts and living villages.
+- Collect mined blocks, ores, crystal shards, harvests, fish and ancient relics
+  into your saved **Explorer's Backpack (I)**, switch freely between Creative and
+  Adventure modes, and store items in persistent **Storage Chests**.
+- Craft 27 recipes at the **Crafting Bench (C)** or any placed Workshop Bench:
+  planks, sticks, torches, smelted ingots, clear glass, upgradable 3D pickaxe
+  tiers (Wood → Stone → Iron → Crystal), **Explorer's Compass**, **Lantern Charm**,
+  **Fishing Rod**, **Waystone Pedestals** for fast travel, and vehicle/rowboat kits.
+- Open the top-down zoomable **Explorer's Map (M)** to view surrounding biomes,
+  rivers, player heading and nearby villages, ruins and outposts.
+- Meet animated **Village Traders** (Stone Mason, Master Botanist, Traveling
+  Tinker), cast a 3D bobber to fish on rivers and lakes, rest on Camp Beds until
+  morning sunrise, and experience living rain/snow weather, nighttime fireflies,
+  drifting cherry blossom petals, smooth skylight + warm torch lighting, shadows,
+  and organic acoustic Foley + ambient piano music.
 - Build and mine freely with 523 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;

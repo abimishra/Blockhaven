@@ -19,6 +19,7 @@ import { createWeatherSystem } from './weather.js';
 import { renderExplorerMap } from './world-map.js';
 import { createVillagers, tradeWithVillager } from './villagers.js';
 import { createAmbientLife } from './ambient-life.js';
+import { createFishing } from './fishing.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
 import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, nearbyOutposts, outpostSite, LATEST_TERRAIN } from './terrain.js';
@@ -171,6 +172,7 @@ async function start() {
   const particles = createBlockParticles(scene);
   const weather = createWeatherSystem(scene);
   const ambientLife = createAmbientLife(scene);
+  const fishing = createFishing(scene);
   let drops = createBlockDrops(scene, world);
   let blastSoundPending = false;
   scene.fog = new THREE.Fog(0xa6cbd0, 62, 152);
@@ -591,6 +593,7 @@ async function start() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
     for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog', 'map-dialog', 'chest-dialog', 'waystone-dialog', 'trade-dialog']) if ($(id).open) $(id).close();
+    fishing.cancel();
     sweepDrops();
     inventory.close();
     playing = false;
@@ -997,6 +1000,7 @@ async function start() {
       `${tier.name} (reach ${tier.reach}, ${tier.oreYield}× ores)`,
       bp.compass ? "Explorer's Compass: active" : 'Compass: craftable',
       bp.lanternCharm ? 'Lantern Charm: glowing' : 'Lantern Charm: craftable',
+      bp.fishingRod ? 'Fishing Rod: ready' : 'Fishing Rod: craftable',
     ];
     $('backpack-gear').replaceChildren(...pills.map(text => {
       const span = document.createElement('span');
@@ -1489,6 +1493,21 @@ async function start() {
     if (blueprintActive) { selectBlueprintCorner(); return; }
     if (drivingId) { exitRover(); return; }
     if (ridingId) { dismountHorse(); return; }
+    if (fishing.active) {
+      const { caught } = fishing.reel();
+      heldTool.swing();
+      if (caught) {
+        addBackpackItem(world.playState.backpack, caught, 1);
+        syncBackpackUI(); markDirty(); save();
+        audio.play('cheer');
+        particles.burst(fishing.position.map(Math.floor), itemInfo(caught)?.color || '#79c5c6', 12);
+        toast(`Reeled in ${itemInfo(caught)?.name || caught}! Added to your Backpack.`);
+      } else {
+        audio.play('splash', 'water');
+        toast('Reeled in the fishing line.');
+      }
+      return;
+    }
     const hit = findTarget();
     const definition = hit && BLOCKS[world.get(...hit.cell)];
     if (definition?.furniture === 'workbench' || definition?.furniture === 'oven') {
@@ -1578,6 +1597,19 @@ async function start() {
       if (villager) {
         activeVillager = villager;
         openUtilityDialog('trade-dialog', () => { renderTrade(); $('trade-message').textContent = ''; });
+        return;
+      }
+      if (hit && isWater(world.get(...hit.cell))) {
+        const bp = world.playState.backpack;
+        if (bp.mode === 'adventure' && !bp.fishingRod) {
+          toast('Craft a Fishing Rod at the Crafting Bench (3 Sticks + 1 Copper Ingot) to fish in Adventure mode!');
+          return;
+        }
+        fishing.cast(hit.cell);
+        heldTool.swing();
+        audio.play('splash', 'water');
+        particles.burst(hit.cell, '#b9ecfa', 8);
+        toast('Cast fishing line! Wait for the bobber to dip and splash, then press E to reel in.');
         return;
       }
       if (animals.readyProduce(player)) { collectProduce(); return; }
@@ -1734,6 +1766,7 @@ async function start() {
     });
   }
   function adoptWorld(record, restored) {
+    fishing.cancel();
     sweepDrops();
     drops.dispose();
     vehicles.dispose();
@@ -1895,7 +1928,7 @@ async function start() {
     } else grounded = false;
     if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
   }
-  let last = performance.now(), accumulator = 0, hudTick = 0;
+  let last = performance.now(), accumulator = 0, hudTick = 0, headBob = 0;
   const previousPosition = new THREE.Vector2(player.x, player.z);
   function frame(now) {
     requestAnimationFrame(frame);
@@ -1924,7 +1957,18 @@ async function start() {
       audio.step(dt, moving, (grounded || inWaterFeet) && !builder.flying, inWaterFeet ? 'water' : materialForBlock(underBlock));
       if (creatures.getNearby(player) && Math.floor(creatureTime / 12) !== Math.floor((creatureTime - dt) / 12)) audio.play('call');
       heldTool.update(dt, moving);
-      camera.position.set(player.x, player.y + 1.58, player.z);
+      const bobActive = moving && grounded && !builder.flying && !drivingId && !ridingId && !inWaterFeet;
+      headBob = bobActive ? headBob + dt * 9.5 : 0;
+      const bobY = bobActive ? Math.sin(headBob * 2) * 0.032 : 0;
+      camera.position.set(player.x, player.y + 1.58 + bobY, player.z);
+      const fishEvent = fishing.update(dt, player);
+      if (fishEvent.event === 'bite') {
+        audio.play('splash', 'water');
+        particles.burst(fishing.position.map(Math.floor), '#b9ecfa', 10);
+        toast('Splash! A fish is biting — tap E or Reel in catch!');
+      } else if (fishEvent.event === 'too-far') {
+        toast('Walked too far from the bobber; line reeled in.');
+      }
       const followed = drivingId ? vehicles.get(drivingId) : ridingId ? animals.get(ridingId) : null;
       if (followed) {
         const car = followed, lift = ridingId ? 1.9 : 1.1, focus = new THREE.Vector3(car.x, car.y + lift, car.z);
@@ -1988,12 +2032,14 @@ async function start() {
         const chest = target && !unsearchedCrate && isChestBlock(targetId);
         const crate = unsearchedCrate;
         const villager = !drivingId && !ridingId && !door && !gate && villagers.getNearby(player);
+        const fishWater = !drivingId && !ridingId && !fishing.active && target && isWater(targetId);
+        const fishingState = fishing.active ? (fishing.biting ? 'biting' : 'casting') : null;
         const produce = !drivingId && !ridingId && !door && !gate && animals.readyProduce(player);
         const horse = !drivingId && !ridingId && animals.nearbyHorse(player);
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
         if (farmAnimal) gameEvents.emit('near-animal');
-        const action = contextAction({ drivingId, ridingId, blast, bench, bed, waystone, chest, crate, stand, trough, crop, machine, sign, gate, door, villager,
+        const action = contextAction({ drivingId, ridingId, fishingState, blast, bench, bed, waystone, chest, crate, stand, trough, crop, machine, sign, gate, door, villager, fishWater,
           produce: produce && PRODUCE[produce.produce].name, horse, car: car && { boat: Boolean(VEHICLE_TYPES[car.type].boat) }, farmAnimal });
         $('use-door').hidden = !action;
         if (action) $('use-door').textContent = action;

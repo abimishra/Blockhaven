@@ -22,7 +22,7 @@ export function createBlockAtlas() {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not create the block textures.');
   const rng = random(9127);
-  const color = new THREE.Color();
+  const color = new THREE.Color(), hsl = {};
   for (let tile = 0; tile < tiles.length; tile++) {
     const block = tiles[tile];
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
@@ -34,16 +34,16 @@ export function createBlockAtlas() {
       if (kind === 'grass') {
         const edge = 3 + ((x * 7 + (x % 3) * 2) % 5);
         if (y < edge) {
-          color.set((x + y) % 3 === 0 ? '#79ba47' : '#5e9d38');
-          if (y === 0) shade *= 1.12;
+          color.set((x + y) % 3 === 0 ? '#72b53c' : '#5a9a2e');
+          if (y === 0) shade *= 1.1;
         } else {
-          color.set('#8f603c');
+          color.set('#8a5a34');
           if (y === edge) shade *= 0.64;
-          if ((x * 7 + y * 11) % 19 < 3) color.set('#b4875f');
-          else if ((x * 13 + y * 5) % 23 < 2) color.set('#68462c');
+          if ((x * 7 + y * 11) % 19 < 3) color.set('#a8794d');
+          else if ((x * 13 + y * 5) % 23 < 2) color.set('#5f3d22');
         }
       } else if (kind === 'grassTop') {
-        color.set(block.color || '#73ad46');
+        color.set(block.color || '#68ad3a');
         const tuft = (x * 5 + y * 7) % 13;
         if (tuft < 3) shade *= 0.80;
         else if (tuft === 7 || tuft === 11) shade *= 1.14;
@@ -57,18 +57,18 @@ export function createBlockAtlas() {
         shade = 0.93 + ripple + grain * 0.11;
         if ((x * 7 + y * 13) % 29 < 2) shade *= 1.09;
       } else if (kind === 'noise') {
-        const strata = (y % 4 === 0) ? 0.91 : (y % 4 === 2) ? 1.05 : 0.98;
-        shade *= strata;
-        if ((x + Math.floor(y / 4) * 5) % 13 === 0 && y % 4 < 3) shade *= 0.74;
-        if ((x * 7 + y * 13) % 23 < 3) shade *= 1.15;
+        const blob = Math.sin(Math.floor(x / 3) * 1.9 + Math.floor(y / 3) * 3.3) > 0.45 ? 0.86 : 1;
+        shade = (0.8 + grain * 0.34) * blob;
+        if ((x * 7 + y * 13) % 23 < 3) shade *= 1.14;
       } else if (kind === 'log') {
         const groove = (x + Math.floor(y / 5)) % 4;
-        if (groove === 0) shade *= 0.56;
-        else if (groove === 2) shade *= 1.12;
+        if (groove === 0) shade *= 0.74;
+        else if (groove === 2) shade *= 1.14;
         if ((x * 3 + y) % 17 === 0) shade *= 0.75;
       } else if (kind === 'rings') {
         const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
-        if (d > 6.2) shade *= 0.58;
+        if (d <= 6.2) color.set(block.color === '#5c4730' ? '#8a6a45' : '#b08850');
+        if (d > 6.2) shade *= 0.9;
         else if (Math.floor(d) % 2 === 0) shade *= 0.78;
         else shade *= 1.12;
       } else if (kind === 'planks') {
@@ -108,7 +108,7 @@ export function createBlockAtlas() {
           color.set(block.color);
           shade = ((x + y) % 2 === 0) ? 1.34 : 0.96;
         } else {
-          color.set('#7c8588');
+          color.set('#808080');
           if ((x + Math.floor(y / 4) * 5) % 13 === 0) shade *= 0.78;
         }
       } else if (kind === 'books') {
@@ -151,12 +151,12 @@ export function createBlockAtlas() {
         if (x % 5 === 0) shade *= 0.7;
       }
       else if (kind === 'flowers') {
-        if ((x * 7 + y * 11) % 41 < 3) color.set(y % 2 ? '#f3d9d4' : '#f3df86');
+        if ((x * 7 + y * 11) % 53 < 1) color.set(['#f6d93a', '#e8433f', '#ffffff', '#5b8ff0'][(x + y * 3) % 4]);
       } else if (kind === 'leaves') {
-        const leaf = (Math.floor(x / 2) * 3 + Math.floor(y / 2) * 7) % 5;
-        if (leaf === 0) shade *= 0.57;
-        else if (leaf === 1) shade *= 1.18;
-        if (x % 2 === 0 && y % 2 === 0) shade *= 0.86;
+        const clump = Math.sin(Math.floor(x / 2) * 2.3 + Math.floor(y / 2) * 3.7) * 0.07;
+        shade = 0.78 + grain * 0.4 + clump;
+        if (grain < 0.1) shade *= 0.55;
+        else if (grain > 0.92) shade *= 1.12;
       }
       else if (kind === 'glass' || kind === 'ice') {
         alpha = kind === 'ice' ? 0.48 : 0.13;
@@ -168,6 +168,8 @@ export function createBlockAtlas() {
         if (!block.door.upper && x === 12 && y === 5) color.set('#eed58d');
       }
       color.multiplyScalar(shade);
+      color.getHSL(hsl);
+      color.setHSL(hsl.h, Math.min(1, hsl.s * 1.28 + (hsl.s > 0.08 ? 0.05 : 0)), THREE.MathUtils.clamp((hsl.l - 0.5) * 1.12 + 0.49, 0, 1));
       ctx.globalAlpha = alpha;
       ctx.fillStyle = `#${color.getHexString()}`;
       let tx = x, ty = y;

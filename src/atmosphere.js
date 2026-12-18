@@ -3,14 +3,14 @@ import * as THREE from 'three';
 export const DAY_LENGTH = 1200;
 
 const stops = [
-  [0, 0xafd6f4, 2.4, 2.1, 0],
-  [0.20, 0xe9b38c, 2.0, 1.6, 0],
+  [0, 0x8cc2ff, 1.75, 1.45, 0],
+  [0.20, 0xf2a678, 1.5, 1.1, 0],
   [0.25, 0xc07d91, 1.35, 0.65, 0.15],
   [0.30, 0x263957, 0.85, 0.18, 1],
   [0.70, 0x263957, 0.85, 0.18, 1],
   [0.75, 0xd49aab, 1.35, 0.65, 0.15],
-  [0.80, 0xe9c5a1, 2.0, 1.6, 0],
-  [1, 0xafd6f4, 2.4, 2.1, 0],
+  [0.80, 0xf2b98a, 1.5, 1.1, 0],
+  [1, 0x8cc2ff, 1.75, 1.45, 0],
 ];
 const mix = (a, b, t) => a + (b - a) * t;
 function mixColor(a, b, t) {
@@ -128,8 +128,8 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
       sun.target.position.copy(sky.position);
       sun.target.updateMatrixWorld();
       const warmth = mixColor(0xffc28c, 0xffefd0, Math.max(0, direction.y));
-      sun.color.setHex(mixColor(0xb9cfff, warmth, (sample.daylight - 0.85) / 1.55));
-      if (cloudMaterial) cloudMaterial.color.setHex(mixColor(0x8798b6, 0xf6f1dc, (sample.daylight - 0.85) / 1.55));
+      sun.color.setHex(mixColor(0xb9cfff, warmth, (sample.daylight - 0.85) / 0.9));
+      if (cloudMaterial) cloudMaterial.color.setHex(mixColor(0x56627c, 0xffffff, (sample.daylight - 0.85) / 0.9));
       if (clouds) {
         for (let i = 0; i < 48; i++) {
           const cluster = Math.floor(i / 3), puff = i % 3;

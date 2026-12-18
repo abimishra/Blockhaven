@@ -25,7 +25,7 @@
       <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small><small id="compass-hud"></small></div>
       <div id="creature-label" role="status"></div>
-      <div class="utility-bar"><button id="backpack-toggle">Backpack (0)</button><button id="craft-toggle">Craft (C)</button><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Vehicles</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints (G)</button><button id="farm-toggle">Farming</button><button id="animals-toggle">Animals (0/6)</button><button id="stickers-toggle">Stickers (0/21)</button></div>
+      <div class="utility-bar"><button id="backpack-toggle">Backpack (0)</button><button id="craft-toggle">Craft (C)</button><button id="map-toggle">Map (M)</button><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Vehicles</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints (G)</button><button id="farm-toggle">Farming</button><button id="animals-toggle">Animals (0/6)</button><button id="stickers-toggle">Stickers (0/21)</button></div>
       <section id="blueprint-panel" hidden aria-label="Blueprint tools">
         <p>Maximum 4096 selected cells / 32 per side. Clipboard is session-local, never the system clipboard. G toggles this safe selection mode; mine/build cannot change blocks while selecting.</p>
         <p id="blueprint-status" role="status">Aim at two block corners, then copy and aim at a clear paste origin.</p>
@@ -41,7 +41,7 @@
       <footer class="bottom-bar">
         <div class="builder-toolbar"><button id="inventory-toggle">▦ Blocks</button><span id="active-block">Grass</span><button id="flight-toggle" aria-pressed="false">Fly: off</button></div>
         <div id="hotbar" role="toolbar" aria-label="Building blocks"></div>
-        <div class="desktop-hint">WASD <span>move / drive / swim</span> &nbsp; B <span>blocks</span> &nbsp; I <span>backpack</span> &nbsp; C <span>craft</span> &nbsp; F <span>fly</span> &nbsp; E <span>use / bench / bed</span> &nbsp; H <span>animals</span> &nbsp; Q <span>stickers</span></div>
+        <div class="desktop-hint">WASD <span>move / drive / swim</span> &nbsp; B <span>blocks</span> &nbsp; I <span>backpack</span> &nbsp; C <span>craft</span> &nbsp; M <span>map</span> &nbsp; F <span>fly</span> &nbsp; E <span>use / bench / bed</span></div>
         <div class="touch-hint">Thumbstick to move · Drag right to look · Tap − to mine or + to build</div>
       </footer>
     </div>
@@ -64,6 +64,7 @@
         <div class="settings-row"><label for="sound">Sound</label><select id="sound"><option value="on" selected>On (natural)</option><option value="off">Off</option></select></div>
         <div class="settings-row"><label for="music">Music</label><select id="music"><option value="on" selected>On (ambient piano)</option><option value="off">Off</option></select></div>
         <div class="settings-row"><label for="time-of-day">Set time of day</label><select id="time-of-day"><option value="0">Day</option><option value="300">Sunset</option><option value="600">Night</option><option value="900">Sunrise</option></select></div>
+        <div class="settings-row"><label for="weather-mode">Weather</label><select id="weather-mode"><option value="auto" selected>Auto (living)</option><option value="clear">Clear skies</option><option value="rain">Rain / Mountain snow</option></select></div>
         <div class="save-actions"><button id="export">Export world</button><button id="import">Import as new</button><button id="reset">Randomize world</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>
         <button id="export-all" class="world-rename">Back up all worlds</button>
         <div class="install-note"><span id="offline-status">Preparing offline play...</span><p>iPad: Safari → Share → Add to Home Screen.<br />Wait for “Ready offline” before disconnecting.</p></div>
@@ -196,6 +197,19 @@
       <div id="craft-list" class="craft-list"></div>
       <p id="craft-message" role="status"></p>
       <div class="dialog-actions"><button id="craft-to-backpack" type="button">View Backpack</button><button id="craft-close" type="button">Back to world</button></div>
+    </dialog>
+    <dialog id="map-dialog" class="play-dialog" aria-labelledby="map-title">
+      <h2 id="map-title">Explorer's Map</h2>
+      <p id="map-coords"></p>
+      <div class="map-wrap"><canvas id="explorer-map" width="320" height="320" aria-label="Top-down biome and landmark map"></canvas></div>
+      <div class="craft-tabs" id="map-zoom" role="group" aria-label="Map zoom">
+        <button type="button" data-zoom="1">Close (1×)</button>
+        <button type="button" data-zoom="2" aria-pressed="true">Regional (2×)</button>
+        <button type="button" data-zoom="4">Wide (4×)</button>
+      </div>
+      <p class="map-legend"><span><i style="background:#f5cb6e"></i> Village</span> <span><i style="background:#c89ef2"></i> Ruin</span> <span><i style="background:#7de6d2"></i> Outpost</span> <span><i style="background:#d998ad"></i> Cherry</span> <span><i style="background:#4a9ec0"></i> Water</span></p>
+      <ul id="map-landmarks" class="map-landmarks"></ul>
+      <button id="map-close" type="button">Back to world</button>
     </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>

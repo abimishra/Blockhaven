@@ -153,3 +153,9 @@ body.tutorial-on #toast{top:auto;bottom:calc(50% + 70px)}
 .craft-actions{display:flex;gap:8px}
 .craft-actions button{min-height:38px;padding:6px 12px;margin-top:2px;font-size:12px}
 .dialog-actions{display:flex;gap:10px;margin-top:10px}.dialog-actions button{flex:1}
+.map-wrap{display:flex;justify-content:center;margin:10px 0}
+#explorer-map{width:min(100%,320px);height:auto;border-radius:12px;border:2px solid #d5e5bb66;image-rendering:pixelated;box-shadow:0 6px 20px #0004}
+.map-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;align-items:center}
+.map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle;margin-right:4px}
+.map-landmarks{list-style:none;padding:0;margin:8px 0;font-size:12px;max-height:130px;overflow-y:auto}
+.map-landmarks li{padding:4px 0;border-top:1px solid #ffffff1c;display:flex;justify-content:space-between;gap:8px}

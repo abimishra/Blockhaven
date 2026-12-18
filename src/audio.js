@@ -39,7 +39,7 @@ const MUSIC_PHRASES = [
  * After suspend(), call enable() on the next play gesture.
  */
 export function createGameAudio({ onError } = {}) {
-  let context, master, noiseBuffer, muted = true, paused = true, disposed = false, stride = 0, revision = 0;
+  let context, master, noiseBuffer, rainNodes = null, muted = true, paused = true, disposed = false, stride = 0, revision = 0;
   let musicEnabled = true, musicCooldown = 3.5, phraseIndex = 0, chordIndex = 0;
   const voices = new Set();
   const musicVoices = new Set();
@@ -139,9 +139,18 @@ export function createGameAudio({ onError } = {}) {
       musicVoices.add(voice);
     } catch { /* ignore */ }
   }
+  function stopRain() {
+    if (!rainNodes) return;
+    try { rainNodes.source.stop(); } catch {}
+    rainNodes.source.disconnect();
+    rainNodes.filter.disconnect();
+    rainNodes.gain.disconnect();
+    rainNodes = null;
+  }
   function silence() {
     stride = 0;
     lastPlayed.clear();
+    stopRain();
     if (master) master.gain.setValueAtTime(0, context.currentTime);
     for (const voice of [...voices]) {
       voice.oscillator.stop();
@@ -288,6 +297,31 @@ export function createGameAudio({ onError } = {}) {
         stride = Math.max(0, stride - 0.42) % 0.42;
         play('step', material);
       }
+    },
+    setRainAmbience(intensity) {
+      if (disposed || muted || paused || !hasRichWebAudio() || context?.state !== 'running') { stopRain(); return; }
+      const level = Math.max(0, Math.min(1, Number(intensity) || 0));
+      if (level < 0.03) { stopRain(); return; }
+      try {
+        if (!rainNodes) {
+          const buffer = ensureNoiseBuffer();
+          if (!buffer) return;
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+          const filter = context.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(760, context.currentTime);
+          const gain = context.createGain();
+          gain.gain.setValueAtTime(0.0001, context.currentTime);
+          source.connect(filter);
+          filter.connect(gain);
+          gain.connect(master);
+          source.start();
+          rainNodes = { source, filter, gain };
+        }
+        rainNodes.gain.gain.setValueAtTime(level * 0.085, context.currentTime);
+      } catch { stopRain(); }
     },
     updateMusic(dt, { phase = 'day', underground = false } = {}) {
       if (disposed || muted || paused || !musicEnabled || !hasRichWebAudio() || context?.state !== 'running') return;

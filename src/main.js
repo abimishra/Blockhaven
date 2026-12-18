@@ -14,6 +14,9 @@ import { HORSE, PET_LIMIT, ANIMAL_SPECIES, PRODUCE } from './animal-state.js';
 import { createBlockAtlas } from './textures.js';
 import { createChunkLighting } from './voxel-shading.js';
 import { createBlockParticles } from './particles.js';
+import { createBlockDrops } from './drops.js';
+import { createWeatherSystem } from './weather.js';
+import { renderExplorerMap } from './world-map.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
 import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, nearbyOutposts, outpostSite, LATEST_TERRAIN } from './terrain.js';
@@ -162,6 +165,8 @@ async function start() {
   const scene = new THREE.Scene();
   const blastEffect = createBlastEffect(scene);
   const particles = createBlockParticles(scene);
+  const weather = createWeatherSystem(scene);
+  let drops = createBlockDrops(scene, world);
   let blastSoundPending = false;
   scene.fog = new THREE.Fog(0xa6cbd0, 62, 152);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 185);
@@ -448,6 +453,12 @@ async function start() {
     world.playState.time = Number(event.target.value);
     markDirty(); save();
   });
+  $('weather-mode').value = world.playState.weather.mode;
+  $('weather-mode').addEventListener('change', event => {
+    world.playState.weather.mode = event.target.value;
+    world.playState.weather.raining = event.target.value === 'rain';
+    markDirty(); save();
+  });
   const selection = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.006, 1.006, 1.006)), new THREE.LineBasicMaterial({ color: 0x18231e }));
   selection.visible = false;
   scene.add(selection);
@@ -568,7 +579,8 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog', 'map-dialog']) if ($(id).open) $(id).close();
+    sweepDrops();
     inventory.close();
     playing = false;
     tutorial.setPaused(true);
@@ -806,13 +818,50 @@ async function start() {
     releaseInput(); updateFlightUI(); snapshotAnimals(); markDirty();
     toast(`You hopped off ${horse.name}.`);
   }
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers', 'backpack', 'craft']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers', 'backpack', 'craft', 'map']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       if (document.querySelector('dialog[open]')) return;
       playing = resumeAfterUtility; resumeAfterUtility = false;
       if (playing) { tutorial.setPaused(false); captureMouse(); resumeAudio(); }
     });
+  }
+  let mapScale = 2;
+  function renderMap() {
+    const biome = world.endless ? terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).biome : 'Original island';
+    $('map-coords').textContent = `Position: X ${Math.floor(player.x)}, Y ${Math.floor(player.y)}, Z ${Math.floor(player.z)} · ${biome}`;
+    const { landmarks } = renderExplorerMap($('explorer-map'), world, player, mapScale);
+    $('map-zoom').querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(Number(btn.dataset.zoom) === mapScale)));
+    $('map-landmarks').replaceChildren(...landmarks.map(site => {
+      const li = document.createElement('li');
+      li.innerHTML = `<span>${site.discovered ? '✓ ' : ''}${site.name} (${site.biome})</span><span>${site.dist}m · X ${site.x}, Z ${site.z}</span>`;
+      return li;
+    }));
+  }
+  $('map-zoom').querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+    mapScale = Number(btn.dataset.zoom);
+    renderMap();
+  }));
+  function openMap() { openUtilityDialog('map-dialog', renderMap); }
+  $('map-toggle').addEventListener('click', openMap);
+  function collectDropIds(blockIds, silent = false) {
+    if (!blockIds.length) return;
+    const summary = [];
+    for (const id of blockIds) {
+      const awarded = collectMinedBlock(world.playState.backpack, id);
+      summary.push(...awarded);
+    }
+    if (summary.length) {
+      syncBackpackUI(); markDirty();
+      if (!silent) {
+        audio.play('pickup');
+        const notable = summary.filter(item => item.key.startsWith('i:') || item.count > 1);
+        if (notable.length) toast(`Collected ${notable.map(i => `${i.name} ×${i.count}`).join(' + ')}`);
+      }
+    }
+  }
+  function sweepDrops() {
+    collectDropIds(drops.collectAll(), true);
   }
   let craftCategory = 'All';
   const searchedCrates = new Set();
@@ -1146,7 +1195,7 @@ async function start() {
       if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
       return;
     }
-    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH', 'KeyQ', 'KeyI', 'KeyC'].includes(event.code)) {
+    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH', 'KeyQ', 'KeyI', 'KeyC', 'KeyM'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
         if (event.code === 'KeyB') inventory.open();
@@ -1158,6 +1207,7 @@ async function start() {
         if (event.code === 'KeyQ') openStickers();
         if (event.code === 'KeyI') openBackpack();
         if (event.code === 'KeyC') openCraft();
+        if (event.code === 'KeyM') openMap();
       }
       return;
     }
@@ -1312,13 +1362,8 @@ async function start() {
       rebuildCells(result.cells);
       particles.burst(hit.cell, BLOCKS[minedId]?.color || '#98a3a2', 16);
       audio.play('mine', materialForBlock(minedId));
-      const collected = collectMinedBlock(world.playState.backpack, minedId);
-      if (collected.length) {
-        syncBackpackUI();
-        if (collected.some(item => item.key.startsWith('i:') || item.count > 1)) {
-          toast(`Collected ${collected.map(i => `${i.name} ×${i.count}`).join(' + ')}`);
-        }
-      }
+      const evicted = drops.spawn(hit.cell, minedId, BLOCKS[minedId]?.color || '#98a3a2');
+      if (evicted) collectDropIds([evicted], true);
       gameEvents.emit('mine');
       if (machine) toast('Machine removed. Its cargo, storage and progress were cleared; block Undo does not restore production.');
     }
@@ -1561,11 +1606,14 @@ async function start() {
     });
   }
   function adoptWorld(record, restored) {
+    sweepDrops();
+    drops.dispose();
     vehicles.dispose();
     factories.dispose();
     farming.dispose();
     blastEffect.reset(); blastSoundPending = false;
     world = restored.world; player = restored.player; builder = restored.builder;
+    drops = createBlockDrops(scene, world);
     vehicles = createVehicles(scene, world, world.playState.vehicles);
     drivingId = world.playState.drivingId ?? null;
     ridingId = world.playState.ridingId ?? null;
@@ -1580,6 +1628,7 @@ async function start() {
     history = new EditHistory(world, 100, (...args) => vehicles.blocksCell(...args)); updateHistoryUI();
     blueprintCorners = []; blueprintActive = false; $('blueprint-panel').hidden = true;
     syncTimePicker();
+    $('weather-mode').value = world.playState.weather.mode;
     searchedCrates.clear();
     syncBackpackUI();
     renderHotbar(); inventory.select(selected); updateFlightUI(); updateStickerButton();
@@ -1868,17 +1917,27 @@ async function start() {
         camera.lookAt(player.x, player.y, player.z);
       }
     }
+    const picked = playing ? drops.update(dt, player) : [];
+    if (picked.length) collectDropIds(picked);
     const underground = world.endless && player.y + 2 < terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).height;
     const underwater = eyeInWater(world, camera.position.x, camera.position.y, camera.position.z);
     const day = atmosphere.update(world.playState.time, player, underground, underwater);
+    const currentBiome = world.endless ? terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).biome : 'Meadow';
+    const wState = playing ? weather.update(dt, world.playState.weather, player, currentBiome, underground, underwater) : { kind: 'clear', intensity: 0 };
+    if (wState.intensity > 0) {
+      daylight.intensity *= (1 - wState.intensity * 0.22);
+      sun.intensity *= (1 - wState.intensity * 0.45);
+      if (wState.kind === 'rain' && farming.waterRain()) { farming.refresh(); markDirty(); }
+    }
+    audio.setRainAmbience(playing && wState.kind === 'rain' ? wState.intensity : 0);
     if (scene.fog) {
-      scene.fog.near = underwater ? 2 : 62;
-      scene.fog.far = underwater ? 18 : 152;
+      scene.fog.near = underwater ? 2 : 62 - wState.intensity * 18;
+      scene.fog.far = underwater ? 18 : 152 - wState.intensity * 32;
     }
     lanternLight.position.set(player.x, player.y + 1.2, player.z);
     lanternLight.intensity = world.playState.backpack.lanternCharm && (underground || day.starsOpacity > 0.2) ? 6.5 : 0;
     if (playing) audio.updateMusic(dt, { phase: day.phase, underground });
-    $('day-phase').textContent = day.phase;
+    $('day-phase').textContent = wState.kind !== 'clear' ? `${day.phase} · ${wState.kind}` : day.phase;
     $('day-phase').dataset.time = world.playState.time.toFixed(2);
     previousPosition.set(player.x, player.z);
     renderer.render(scene, camera);

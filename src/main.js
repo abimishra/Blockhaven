@@ -23,6 +23,7 @@ import { createFishing } from './fishing.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
 import { createChunkTint, tintKind } from './biome-tint.js';
+import { createWaterMaterial, updateWater } from './water.js';
 import { appendPlant, caneHeight, createPlantMaterial, groundKind, hash3, lilyPadFor, plantFor, wind } from './plants.js';
 import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, nearbyOutposts, outpostSite, LATEST_TERRAIN } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
@@ -214,6 +215,7 @@ async function start() {
   const material = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true });
   const glassMaterial = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const plantMaterial = createPlantMaterial(atlas.texture);
+  const waterMaterial = createWaterMaterial();
   const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffc36c });
   const torchLighting = createTorchLighting(scene);
   torchLighting.refresh(world);
@@ -291,7 +293,7 @@ async function start() {
       scene.remove(old);
       old.traverse(child => { if (child.isMesh) child.geometry.dispose(); });
     }
-    const parts = Array.from({ length: 4 }, () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [], sways: [] }));
+    const parts = Array.from({ length: 5 }, () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [], sways: [] }));
     const chunkLight = createChunkLighting(world, cx, cz, CHUNK);
     const chunkTint = createChunkTint(world, cx, cz, CHUNK);
     const tintOf = new Map();
@@ -335,7 +337,7 @@ async function start() {
       addDecor(x, y, z, block, definition, waterBlock);
       for (const rawBounds of shapes) {
         const bounds = waterBlock ? { min: rawBounds.min, max: [rawBounds.max[0], waterTop, rawBounds.max[2]] } : rawBounds;
-        const { positions, normals, uvs, colors, indices } = parts[bounds.emissive ? 2 : Number(Boolean(definition.transparent))];
+        const { positions, normals, uvs, colors, indices } = parts[bounds.emissive ? 2 : waterBlock ? 4 : Number(Boolean(definition.transparent))];
         for (const { n, v } of faces) {
           const neighbor = world.get(x + n[0], y + n[1], z + n[2]);
           const neighborDoor = doorInfo(neighbor);
@@ -388,7 +390,7 @@ async function start() {
       if (part === 3) geometry.setAttribute('sway', new THREE.Float32BufferAttribute(sways, 1));
       geometry.setIndex(indices);
       geometry.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geometry, part === 3 ? plantMaterial : part === 2 ? flameMaterial : part ? glassMaterial : material);
+      const mesh = new THREE.Mesh(geometry, part === 4 ? waterMaterial : part === 3 ? plantMaterial : part === 2 ? flameMaterial : part ? glassMaterial : material);
       mesh.castShadow = part === 0;
       mesh.receiveShadow = part < 2;
       mesh.position.set(cx * CHUNK, 0, cz * CHUNK);
@@ -2242,6 +2244,7 @@ async function start() {
     $('day-phase').dataset.time = world.playState.time.toFixed(2);
     previousPosition.set(player.x, player.z);
     wind.time.value = now / 1000;
+    updateWater(now / 1000, sun.intensity / 1.45, scene.fog?.color);
     wind.strength.value += ((wState.kind === 'rain' ? 1.9 : 1) - wind.strength.value) * Math.min(1, dt * 0.6);
     renderer.render(scene, camera);
     if (playing && !drivingId && !ridingId) {

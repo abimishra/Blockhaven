@@ -16,6 +16,8 @@ import { createChunkLighting } from './voxel-shading.js';
 import { createBlockParticles } from './particles.js';
 import { createBlockDrops } from './drops.js';
 import { createWeatherSystem } from './weather.js';
+import { createRainbow } from './rainbow.js';
+import { OUTFITS, createAvatar, thirdPersonCamera } from './avatar.js';
 import { renderExplorerMap } from './world-map.js';
 import { createVillagers, tradeWithVillager } from './villagers.js';
 import { createAmbientLife } from './ambient-life.js';
@@ -186,6 +188,8 @@ async function start() {
   const blastEffect = createBlastEffect(scene);
   const particles = createBlockParticles(scene);
   const weather = createWeatherSystem(scene);
+  const rainbow = createRainbow(scene);
+  const sunBearing = new THREE.Vector3();
   const ambientLife = createAmbientLife(scene);
   const fishing = createFishing(scene);
   let drops = createBlockDrops(scene, world);
@@ -194,6 +198,33 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 185);
   camera.rotation.order = 'YXZ';
   const heldTool = createHeldTool();
+  const avatar = createAvatar(scene);
+  const viewPrefs = (() => { try { return JSON.parse(localStorage.getItem('blockhaven-view') || '{}'); } catch { return {}; } })();
+  let thirdPerson = viewPrefs.third === true, outfitIndex = Number.isInteger(viewPrefs.outfit) ? viewPrefs.outfit : 0;
+  avatar.setOutfit(outfitIndex);
+  const baseSwing = heldTool.swing.bind(heldTool), baseTier = heldTool.setTier.bind(heldTool);
+  heldTool.swing = () => { baseSwing(); avatar.swing(); };
+  heldTool.setTier = tier => { baseTier(tier); avatar.setPickaxe((PICKAXE_TIERS[tier] ?? PICKAXE_TIERS.wood).color); };
+  const saveViewPrefs = () => { try { localStorage.setItem('blockhaven-view', JSON.stringify({ third: thirdPerson, outfit: outfitIndex })); } catch { /* private mode */ } };
+  function syncViewUI() {
+    $('view-toggle').setAttribute('aria-pressed', String(thirdPerson));
+    $('view-toggle').textContent = thirdPerson ? 'View: 3rd' : 'View: 1st';
+    $('outfit-toggle').hidden = !thirdPerson;
+  }
+  syncViewUI();
+  function toggleView() {
+    thirdPerson = !thirdPerson;
+    syncViewUI(); saveViewPrefs();
+    toast(thirdPerson ? 'Third-person view: you can see your explorer! Tap 👕 Outfit to change clothes.' : 'First-person view.');
+    audio.play('friend');
+  }
+  function nextOutfit() {
+    outfitIndex = (outfitIndex + 1) % OUTFITS.length;
+    const outfit = avatar.setOutfit(outfitIndex);
+    saveViewPrefs();
+    toast(`New look: ${outfit.name} outfit!`);
+    audio.play('craft');
+  }
   heldTool.setTier(world.playState.backpack.pickaxe);
   const daylight = new THREE.HemisphereLight(0xe4f0ff, 0xb4ab92, 1.75);
   scene.add(daylight);
@@ -476,7 +507,7 @@ async function start() {
   sea.position.set(32, 4.65, 32);
   sea.visible = !world.endless;
   scene.add(sea);
-  const cloudMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const cloudMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
   const atmosphere = createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial });
   function syncTimePicker() {
     $('time-of-day').value = { day: '0', sunset: '300', night: '600', sunrise: '900' }[sampleDay(world.playState.time).phase];
@@ -1407,6 +1438,8 @@ async function start() {
   }
   updateFlightUI(); updateStickerButton();
   $('flight-toggle').addEventListener('click', toggleFlight);
+  $('view-toggle').addEventListener('click', toggleView);
+  $('outfit-toggle').addEventListener('click', nextOutfit);
   $('use-door').addEventListener('click', useDoor);
   $('undo').addEventListener('click', () => restoreEdit());
   $('redo').addEventListener('click', () => restoreEdit(true));
@@ -1426,7 +1459,7 @@ async function start() {
       if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
       return;
     }
-    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH', 'KeyQ', 'KeyI', 'KeyC', 'KeyM'].includes(event.code)) {
+    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH', 'KeyQ', 'KeyI', 'KeyC', 'KeyM', 'KeyV'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
         if (event.code === 'KeyB') inventory.open();
@@ -1439,6 +1472,7 @@ async function start() {
         if (event.code === 'KeyI') openBackpack();
         if (event.code === 'KeyC') openCraft();
         if (event.code === 'KeyM') openMap();
+        if (event.code === 'KeyV') toggleView();
       }
       return;
     }
@@ -2041,6 +2075,7 @@ async function start() {
     if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
   }
   let last = performance.now(), accumulator = 0, hudTick = 0, headBob = 0;
+  let thirdPersonHidden = false;
   const previousPosition = new THREE.Vector2(player.x, player.z);
   function frame(now) {
     requestAnimationFrame(frame);
@@ -2063,6 +2098,7 @@ async function start() {
       creatures.update(dt, creatureTime, player);
       animals.update(dt, creatureTime, player);
       villagers.update(dt, creatureTime, player);
+      const walkSpeed = dt > 0 ? Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) / dt : 0;
       const moving = Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) > 0.001;
       const underBlock = world.get(Math.floor(player.x), Math.floor(player.y - 0.1), Math.floor(player.z));
       const inWaterFeet = inWater(world, player);
@@ -2091,7 +2127,20 @@ async function start() {
         const safeDistance = wall ? Math.max(0.25, wall.distance - 0.2) : distance;
         camera.position.copy(focus).addScaledVector(direction, safeDistance);
         camera.lookAt(focus);
-      } else camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+      } else {
+        camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+        if (thirdPerson) {
+          const eye = [player.x, player.y + 1.58, player.z];
+          const back = [Math.sin(player.yaw) * Math.cos(player.pitch), -Math.sin(player.pitch), Math.cos(player.yaw) * Math.cos(player.pitch)];
+          const wall = raycast(world, eye, back, 4.2);
+          const view = thirdPersonCamera(eye, player.pitch, player.yaw, wall ? wall.distance : null);
+          camera.position.set(...view.position);
+          thirdPersonHidden = view.hideAvatar;
+        }
+      }
+      const showAvatar = thirdPerson && !followed && !thirdPersonHidden;
+      avatar.setVisible(showAvatar);
+      if (showAvatar) avatar.update(dt, player, { speed: walkSpeed, grounded, flying: builder.flying, swimming: inWaterFeet });
       const sprinting = !builder.flying && !drivingId && !ridingId && moving && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
       const desiredFov = sprinting ? 75 : 70;
       if (Math.abs(camera.fov - desiredFov) > 0.05) {
@@ -2207,6 +2256,8 @@ async function start() {
       }
     } else {
       accumulator = 0; selection.visible = false; blueprintPreview.visible = false; $('underwater').hidden = true;
+      avatar.setVisible(thirdPerson || !started);
+      if (avatar.group.visible) avatar.update(dt, player, { speed: 0, grounded: true });
       tutorial.refresh();
       if (!started && !world.endless) {
         camera.position.set(49 + Math.sin(now * 0.000035) * 3, 26, 51);
@@ -2228,6 +2279,8 @@ async function start() {
       sun.intensity *= (1 - wState.intensity * 0.45);
       if (wState.kind === 'rain' && farming.waterRain()) { farming.refresh(); markDirty(); }
     }
+    sunBearing.set(sun.position.x - player.x, 0, sun.position.z - player.z);
+    rainbow.update(dt, player, sunBearing, { raining: wState.kind === 'rain' && wState.intensity > 0.05, phase: day.phase, hidden: !playing || underground || underwater });
     audio.setRainAmbience(playing && wState.kind === 'rain' ? wState.intensity : 0);
     if (scene.fog) {
       scene.fog.near = underwater ? 2 : 62 - wState.intensity * 18;
@@ -2247,7 +2300,7 @@ async function start() {
     updateWater(now / 1000, sun.intensity / 1.45, scene.fog?.color);
     wind.strength.value += ((wState.kind === 'rain' ? 1.9 : 1) - wind.strength.value) * Math.min(1, dt * 0.6);
     renderer.render(scene, camera);
-    if (playing && !drivingId && !ridingId) {
+    if (playing && !drivingId && !ridingId && !thirdPerson) {
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(heldTool.scene, heldTool.camera);

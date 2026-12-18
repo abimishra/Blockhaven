@@ -13,6 +13,25 @@ const stops = [
   [1, 0x8cc2ff, 1.75, 1.45, 0],
 ];
 const mix = (a, b, t) => a + (b - a) * t;
+
+/** Soft radial falloff used for the halo around the sun and moon (skipped without a DOM). */
+function makeGlowTexture() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.18, 'rgba(255,255,255,0.55)');
+  gradient.addColorStop(0.5, 'rgba(255,255,255,0.14)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 function mixColor(a, b, t) {
   let color = 0;
   for (const shift of [16, 8, 0]) color |= Math.round(mix((a >> shift) & 255, (b >> shift) & 255, t)) << shift;
@@ -64,6 +83,11 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
   sunDisc.scale.setScalar(6.5);
   moonDisc.scale.setScalar(4.5);
   sky.add(sunDisc, moonDisc);
+  const glowTexture = makeGlowTexture();
+  const glowMaterial = color => new THREE.SpriteMaterial({ map: glowTexture, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 });
+  const sunGlow = glowTexture ? new THREE.Sprite(glowMaterial(0xfff2c8)) : null;
+  const moonGlow = glowTexture ? new THREE.Sprite(glowMaterial(0xbcd0ff)) : null;
+  if (sunGlow) { sunGlow.name = 'sun-glow'; moonGlow.name = 'moon-glow'; sky.add(sunGlow, moonGlow); }
   const positions = [];
   // A deterministic golden-angle dome uses one small draw call, without textures.
   for (let i = 0; i < 160; i++) {
@@ -81,6 +105,10 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
   const stars = new THREE.Points(starGeometry, starMaterial);
   sky.add(stars);
   const ambientGeometry = new THREE.BoxGeometry(1, 1, 1);
+  // Soft cloud shading: bright tops, dimmer undersides and sides (ignored by the unlit birds).
+  const faceShades = [];
+  for (const shade of [0.9, 0.9, 1, 0.74, 0.84, 0.84]) for (let i = 0; i < 4; i++) faceShades.push(shade, shade, shade);
+  ambientGeometry.setAttribute('color', new THREE.Float32BufferAttribute(faceShades, 3));
   const clouds = cloudMaterial ? new THREE.InstancedMesh(ambientGeometry, cloudMaterial, 48) : null;
   if (clouds) {
     clouds.name = 'drifting-clouds';
@@ -114,6 +142,16 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
       moonDisc.quaternion.copy(sunDisc.quaternion);
       sunDisc.visible = direction.y > -0.04;
       moonDisc.visible = direction.y < 0.04;
+      if (sunGlow) {
+        const low = 1 - Math.min(1, Math.max(0, direction.y) * 2.2);
+        sunGlow.position.copy(direction).multiplyScalar(84);
+        sunGlow.scale.setScalar(38 + low * 74);
+        sunGlow.material.opacity = direction.y > -0.12 ? (0.42 + low * 0.34) * Math.min(1, (direction.y + 0.12) * 6) : 0;
+        sunGlow.material.color.setHex(mixColor(0xfff2c8, 0xff8a42, low));
+        moonGlow.position.copy(direction).multiplyScalar(-84);
+        moonGlow.scale.setScalar(26);
+        moonGlow.material.opacity = direction.y < 0.12 ? 0.3 * Math.min(1, (0.12 - direction.y) * 6) : 0;
+      }
       starMaterial.opacity = sample.starsOpacity;
       stars.visible = sample.starsOpacity > 0;
       color.setHex(sample.sky);
@@ -174,6 +212,9 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
       starGeometry.dispose();
       sunMaterial.dispose();
       moonMaterial.dispose();
+      sunGlow?.material.dispose();
+      moonGlow?.material.dispose();
+      glowTexture?.dispose();
       starMaterial.dispose();
     },
   };

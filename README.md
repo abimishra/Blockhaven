@@ -787,6 +787,10 @@ dead bushes, shores grow **sugar cane**, and wetlands and lakes have floating
 natural, untouched ground, so your own builds stay tidy, and **Battery saver**
 halves how many there are.
 
+Water is alive too: the surface has a gentle swell, two layers of drifting
+ripples, sparkling sun glints by day and a sky-colored sheen when seen at a low
+angle. It is still, shallow-looking decoration water (it does not flow).
+
 Weather is **Auto (living)** by default: rain falls in grassy biomes and soft snow
 drifts in snowy mountains and pine taiga, while deserts and mesas stay dry. Choose
 **Clear skies** or **Rain / Mountain snow** in the menu. At dusk and night fireflies
@@ -1064,6 +1068,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/storage-state.js`, `src/waystones-state.js`, `src/home-state.js`: storage chests, fast-travel waystones, and bed/home with a safe natural spawn.
 - `src/world-map.js`, `src/villagers.js`, `src/fishing.js`: the explorer map, village traders and trade tables, and fishing.
 - `src/weather.js`, `src/ambient-life.js`: rain and snow, fireflies and cherry petals.
+- `src/water.js`: the animated water material (swell, ripples, sun glints, sky sheen) built on the voxel lighting.
 - `src/plants.js`, `src/plant-textures.js`: biome-aware tall grass, flowers, mushrooms, ferns, dead bushes, sugar cane and lily pads as alpha-tested cross-quads with shared wind sway.
 - `src/context-action.js`: the label for the context button under the crosshair.
 - `vite.config.js`: generates the versioned, precached production service worker.

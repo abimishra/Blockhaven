@@ -13,6 +13,7 @@ const sounds = {
   splash: [[190, 110, 0, 0.16, 0.03, 'sine']],
   craft: [[330, 440, 0, 0.14, 0.038, 'triangle'], [523.25, 659.25, 0.08, 0.22, 0.03, 'sine']],
   pickup: [[523.25, 659.25, 0, 0.11, 0.028, 'sine']],
+  shutter: [[1900, 1500, 0, 0.03, 0.012, 'sine']],
   fly: [[180, 240, 0, 0.12, 0.022, 'sine']],
 };
 
@@ -192,6 +193,9 @@ export function createGameAudio({ onError } = {}) {
         triggerNoiseFoley({ filter: 260, q: 0.6, duration: 0.42, gain: 0.24, filterType: 'lowpass' });
       } else if (kind === 'craft') {
         triggerNoiseFoley({ filter: 1400, q: 1.8, duration: 0.07, gain: 0.1 });
+      } else if (kind === 'shutter') {
+        triggerNoiseFoley({ filter: 3400, q: 1.3, duration: 0.03, gain: 0.13 });
+        triggerNoiseFoley({ filter: 2300, q: 1.6, duration: 0.045, gain: 0.1, delay: 0.09 });
       }
     }
 

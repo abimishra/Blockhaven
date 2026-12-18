@@ -169,3 +169,5 @@ body.tutorial-on #toast{top:auto;bottom:calc(50% + 70px)}
 .slot-count{position:absolute;top:3px;right:4px;font-size:8px;font-weight:800;color:#d6ea9e;background:#132a23cc;padding:1px 3px;border-radius:4px}
 .home-button{background:#d9a441!important;color:#2b2210;font-weight:800;border-color:#f3d38a!important}
 .home-button:hover{background:#e8b954!important}
+
+#photo-flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40}#photo-flash.on{opacity:.88}#photo-flash.fade{transition:opacity .55s ease-out}

@@ -90,6 +90,9 @@ Clearing the browser's site data shows the first-time guide again.
 - Switch to **third-person view** (V) to see your own blocky explorer, with a backpack
   and pickaxe, walking, jumping, swimming, flying and swinging as you do, and pick
   one of five outfits with **👕 Outfit**.
+- Tap **📸** (or F2) to take a photo of your world without any buttons in the
+  way, with a camera flash and click. On iPad it opens the share sheet (choose
+  **Save Image**); elsewhere it downloads a PNG named after your world.
 - See a Minecraft-style world: saturated block colors, face shading with soft
   ambient occlusion and shadows, grass and leaves that blend smoothly between
   biome tints, a bright blue sky with drifting clouds, flickering torches, living
@@ -231,6 +234,7 @@ Keyboard shortcuts remain available with either layout.
 | Toggle flight | Fly button | F / Fly button |
 | Switch first-person / third-person view | View button | V / View button |
 | Change your explorer's outfit (third-person) | 👕 Outfit button | 👕 Outfit button |
+| Take a photo | 📸 button at the top | F2 / 📸 button |
 | Rise / descend in flight | Tap ↑ / ↓ | Hold ↑ / ↓ smoothly; tap Space / Shift for one block |
 | Use aimed door, gate, sign or machine | Context button below crosshair | E |
 | Enter / exit nearby vehicle | Drive vehicle / Exit vehicle | E |
@@ -1082,6 +1086,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/storage-state.js`, `src/waystones-state.js`, `src/home-state.js`: storage chests, fast-travel waystones, and bed/home with a safe natural spawn.
 - `src/world-map.js`, `src/villagers.js`, `src/fishing.js`: the explorer map, village traders and trade tables, and fishing.
 - `src/weather.js`, `src/ambient-life.js`: rain and snow, fireflies and cherry petals.
+- `src/photo.js`: photo file names and delivery through the share sheet or a download.
 - `src/butterflies.js`, `src/embers.js`: daytime butterflies (pure wander and flap maths, biome counts) and rising torch sparks, each in a single instanced mesh.
 - `src/avatar.js`: the third-person explorer (blocky model, outfits, pure walk/jump/fly/swim/mine poses) and the wall-aware third-person camera.
 - `src/rainbow.js`: the post-rain rainbow arc and its pure timing state machine.

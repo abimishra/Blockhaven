@@ -18,6 +18,7 @@ import { createBlockDrops } from './drops.js';
 import { createWeatherSystem } from './weather.js';
 import { createRainbow } from './rainbow.js';
 import { createButterflies } from './butterflies.js';
+import { deliverPhoto, photoFileName } from './photo.js';
 import { createEmbers } from './embers.js';
 import { OUTFITS, createAvatar, thirdPersonCamera } from './avatar.js';
 import { renderExplorerMap } from './world-map.js';
@@ -221,6 +222,24 @@ async function start() {
     syncViewUI(); saveViewPrefs();
     toast(thirdPerson ? 'Third-person view: you can see your explorer! Tap 👕 Outfit to change clothes.' : 'First-person view.');
     audio.play('friend');
+  }
+  let photoRequested = false;
+  function takePhoto() {
+    if (!playing) return;
+    photoRequested = true;
+  }
+  function capturePhoto() {
+    renderer.domElement.toBlob(async blob => {
+      if (!blob) { toast('Sorry, the photo did not work. Try again!'); return; }
+      const flash = $('photo-flash');
+      flash.className = 'on';
+      audio.play('shutter');
+      requestAnimationFrame(() => requestAnimationFrame(() => { flash.className = 'fade'; }));
+      gameEvents.emit('photo');
+      const result = await deliverPhoto(blob, photoFileName($('world-name').textContent));
+      if (result === 'shared') toast('📸 Photo shared! Choose Save Image to keep it.');
+      else if (result === 'downloaded') toast('📸 Photo saved to your downloads!');
+    }, 'image/png');
   }
   function nextOutfit() {
     outfitIndex = (outfitIndex + 1) % OUTFITS.length;
@@ -1443,6 +1462,7 @@ async function start() {
   updateFlightUI(); updateStickerButton();
   $('flight-toggle').addEventListener('click', toggleFlight);
   $('view-toggle').addEventListener('click', toggleView);
+  $('photo-toggle').addEventListener('click', takePhoto);
   $('outfit-toggle').addEventListener('click', nextOutfit);
   $('use-door').addEventListener('click', useDoor);
   $('undo').addEventListener('click', () => restoreEdit());
@@ -1451,6 +1471,7 @@ async function start() {
   addEventListener('keydown', event => {
     if (inventory.isOpen()) return;
     if (event.code === 'Escape' && playing) { pause(); return; }
+    if (event.code === 'F2') { event.preventDefault(); if (!event.repeat) takePhoto(); return; }
     if (!playing) return;
     if (event.code === 'KeyG') { event.preventDefault(); if (!event.repeat) $('blueprint-toggle').click(); return; }
     if (blueprintActive && ['KeyC', 'KeyR', 'KeyV', 'KeyX'].includes(event.code)) {
@@ -2321,6 +2342,7 @@ async function start() {
       renderer.render(heldTool.scene, heldTool.camera);
       renderer.autoClear = true;
     }
+    if (photoRequested) { photoRequested = false; capturePhoto(); }
   }
   renderer.domElement.addEventListener('webglcontextlost', event => {
     event.preventDefault(); pause();

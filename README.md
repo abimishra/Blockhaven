@@ -1,14 +1,15 @@
 # Blockhaven
 
-An original, small creative voxel sandbox for iPad and desktop. Explore a seeded
-endless terrain, build with 523 materials, objects and resources, copy and rotate
-structures, tend peaceful gardens, drive three vehicle types, row boats on
-rivers and lakes, swim,
-create resource factories, meet friendly wildlife,
-befriend named companions, discover ruins, fly above your creations, and keep
-building offline through peaceful days and starry nights.
+An original, peaceful voxel sandbox for iPad and desktop. Explore a seeded,
+endless, 64-block-tall world of vivid biomes, collect what you mine in an
+Explorer's Backpack, craft tools and gear, build with 523 materials, objects and
+resources, copy and rotate structures, tend gardens, fish, trade with villagers,
+drive three vehicle types, row boats on rivers and lakes, swim, create resource
+factories, meet friendly wildlife, befriend named companions, discover ruins and
+outposts, fly above your creations, and keep building offline through living
+weather, peaceful days and starry nights.
 No accounts, analytics, external assets, or paid services. All names, artwork,
-creatures, sounds and game code are original to this project.
+creatures, music, sounds and game code are original to this project.
 
 ## First five minutes
 
@@ -16,19 +17,26 @@ creatures, sounds and game code are original to this project.
 2. Move with the left thumbstick and drag the right side to look around. The small
    crosshair in the middle shows where your tool is pointing.
 3. Look down at the ground a little ahead of you. Tap **− Mine** to remove one
-   block. Tap **Undo** to put it back.
-4. Tap a material in the bottom quick bar. Aim at the top or side of an existing
+   block. It pops out as a spinning cube and glides into your **Backpack**. Tap
+   **Undo** to put the block back.
+4. Tap **Craft** (or press **C**). The first time, a starter bundle of timber,
+   stone, sand, coal and sticks lands in your backpack, so you can make something
+   right away: tap a green **Craft!** button.
+5. Tap a material in the bottom quick bar. Aim at the top or side of an existing
    block and tap **+ Build** to place a new one against that face.
-5. Tap **Blocks**, search for `glass`, and select a window material. Close the
+6. Tap **Blocks**, search for `glass`, and select a window material. Close the
    inventory to continue. The chosen material replaces your selected quick slot.
-6. Tap **Fly: off** to turn flight on. Tap **↑** a few times to rise; steer around
+7. Tap **Fly: off** to turn flight on. Tap **↑** a few times to rise; steer around
    your build. Tap **↓** to lower yourself, or turn flight off to land safely.
-7. Walk toward a creature to read its species and personality.
-8. Tap **II** to pause. Wait for **Saved on this device** before closing the game.
+8. Walk toward a creature to read its species and personality. Lost? Tap
+   **🏠 Home** to return to the starting meadow (or your bed) at any time.
+9. Tap **II** to pause. Wait for **Saved on this device** before closing the game.
    Export a backup from the menu when you finish an important build.
 
-There is no losing, fall damage, combat, limited inventory or time pressure.
-Opening the menu or inventory pauses movement and wildlife.
+There is no losing, fall damage, combat or time pressure. **Creative** mode (the
+default) gives unlimited blocks while still collecting what you mine; the optional
+**Adventure** mode makes you build with what you have gathered. Opening the menu
+or inventory pauses movement and wildlife.
 
 ## Learn with the guide
 
@@ -57,8 +65,39 @@ Clearing the browser's site data shows the first-time guide again.
 
 ## What you can do
 
-- Explore streamed forest, meadow, desert, snowy mountains, wetlands and mesas,
-  with hills, beaches, trees, caves and editable villages in new worlds.
+- Explore streamed 64-block-tall worlds across eight land biomes (forest, meadow,
+  cherry grove, pine taiga, snowy mountains, desert, reed wetlands and redrock
+  mesas) plus winding rivers, lakes, underground ore & crystal veins, ancient
+  ruins, explorer outposts and living villages.
+- Collect mined blocks, ores, crystal shards, harvests, fish and ancient relics
+  into your saved **Explorer's Backpack (I)**. Mined blocks pop out as spinning 3D
+  cubes that glide into your pack. Stay in **Creative** mode for unlimited building
+  or switch to **Adventure** to build only with what you have gathered, and keep
+  spares in persistent **Storage Chests**.
+- Craft 27 recipes at the **Crafting Bench (C)** or any placed Workshop Bench. The
+  bench opens on a **Can make now** tab with big green **Craft!** buttons, tells you
+  what is missing and where to find it, and gives new players a one-time starter
+  bundle. Make planks, sticks, torches, smelted ingots, clear glass, upgradable 3D
+  pickaxe tiers (Wood → Stone → Iron → Crystal), an **Explorer's Compass**, a
+  **Lantern Charm**, a **Fishing Rod**, **Waystone Pedestals** for fast travel, and
+  vehicle/rowboat kits.
+- Tap **🏠 Home** to return to your bed (or the starting meadow) from anywhere, and
+  open the top-down zoomable **Explorer's Map (M)** to see surrounding biomes,
+  rivers, your heading and nearby villages, ruins and outposts.
+- Meet animated **Village Traders** (Stone Mason, Master Botanist, Traveling
+  Tinker), cast a 3D bobber to fish on rivers and lakes, and sleep in a Camp Bed
+  until sunrise.
+- Switch to **third-person view** (V) to see your own blocky explorer, with a backpack
+  and pickaxe, walking, jumping, swimming, flying and swinging as you do, and pick
+  one of five outfits with **👕 Outfit**.
+- Tap **📸** (or F2) to take a photo of your world without any buttons in the
+  way, with a camera flash and click. On iPad it opens the share sheet (choose
+  **Save Image**); elsewhere it downloads a PNG named after your world.
+- See a Minecraft-style world: saturated block colors, face shading with soft
+  ambient occlusion and shadows, grass and leaves that blend smoothly between
+  biome tints, a bright blue sky with drifting clouds, flickering torches, living
+  rain and snow, nighttime fireflies, drifting cherry petals, and natural acoustic
+  Foley with birdsong, crickets and ambient piano music.
 - Build and mine freely with 523 inventory choices, eight quick slots, searchable
   categories, transparent windows, furniture, signs, ladders, gates and lighting.
 - Design streets with roads, markings, sidewalks and industrial building pieces;
@@ -164,8 +203,10 @@ All game code and assets are cached by the service worker; there are no CDN
 dependencies. After initial installation, the Mac does not need to be running.
 Precached static assets work even when a server sends `Vary: Origin`, including
 the cross-origin-mode script and stylesheet requests made by the browser.
-If offline setup fails, stay online and reload. Updates download when online and
-apply on a subsequent reload.
+If offline setup fails, stay online and reload. Updates download when online. The
+game checks for a new version whenever you open it or switch back to it: from the
+menu it reloads by itself, and during play a toast says a newer Blockhaven is
+ready (pause, wait for **Saved**, then reload).
 
 Safari controls storage and may evict it under storage pressure. Private browsing,
 clearing website data, or removing the web app may erase the world or cache.
@@ -191,6 +232,9 @@ Keyboard shortcuts remain available with either layout.
 | Select block | Tap hotbar | 1–8 / mouse wheel |
 | All materials | Blocks button | B / Blocks button |
 | Toggle flight | Fly button | F / Fly button |
+| Switch first-person / third-person view | View button | V / View button |
+| Change your explorer's outfit (third-person) | 👕 Outfit button | 👕 Outfit button |
+| Take a photo | 📸 button at the top | F2 / 📸 button |
 | Rise / descend in flight | Tap ↑ / ↓ | Hold ↑ / ↓ smoothly; tap Space / Shift for one block |
 | Use aimed door, gate, sign or machine | Context button below crosshair | E |
 | Enter / exit nearby vehicle | Drive vehicle / Exit vehicle | E |
@@ -215,6 +259,13 @@ Keyboard shortcuts remain available with either layout.
 | Stop the horse | Hold STOP | Hold Space |
 | Discovery journal | Journal button | J / Journal button |
 | Sticker book | Stickers button | Q / Stickers button |
+| Explorer's Backpack | Backpack button | I / Backpack button |
+| Crafting Bench | Craft button | C / Craft button (C copies instead while Blueprint mode is on) |
+| Explorer's Map | Map button | M / Map button |
+| Return home | 🏠 Home button | 🏠 Home button |
+| Sleep, craft at a bench, open a chest, use a waystone, trade | Context button below crosshair | E |
+| Cast / reel in a fishing line (aim at river or lake water) | Context button | E |
+| Catch a butterfly (face one within a few blocks) | Catch butterfly button | E |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
 | Lessons | ? button / Lessons in the menu | ? button / Lessons in the menu |
@@ -287,10 +338,10 @@ variant:
 | Furniture | 70 | Oak Table, Oak Chair, Camp Bed, Library Bookcase; Table, Chair and Bookcase in each of the 12 woods; Floor Cushion in each of the 16 colors; Writing Desk, Linen Sofa, Kitchen Cabinet, Ceramic Sink, Artist Easel, Standing Clock, Coat Rack, Shop Counter, Cooking Range, Courtyard Fountain, Display Pedestal, Shipping Crate, Loading Pallet, Workshop Bench |
 | Signs | 1 | Standing Sign |
 | Access | 2 | Wall Ladder, Garden Gate |
-| Vehicles | 3 | Rover Kit, Trail Buggy Kit, Delivery Truck Kit |
+| Vehicles | 4 | Rover Kit, Trail Buggy Kit, Delivery Truck Kit, Rowboat Kit |
 | Factory | 7 | Generator, Extractor, Conveyor, Conveyor Corner, Conveyor Splitter, Processor, Storage Bin |
 | Resources | 21 | Iron Ore, Rough Crystal, Copper Ore, Gold Ore, Coal Seam, Sulfur Ore, Tin Ore, Zinc Ore, Ruby Matrix, Sapphire Matrix, Jade, Citrine, Rose Quartz, Obsidian, Salt Crystal, Lapis, Malachite, Factory Clay, Glazed Pottery, Raw Copper Ore, Copper Sheet |
-| Farming | 3 | Carrot Seedling, Berry Seedling, Corn Seedling |
+| Farming | 11 | Carrot, Berry and Corn Seedlings; Tilled Earth, Garden Sprinkler, Feeding Trough, Farm Stand, Barn Wall, Barn Trim, Barn Roof and Barn Gate |
 | Creative tools | 1 | Blast Crate |
 | Wood Shapes | 36 | Slab, Stairs and Fence in each of the 12 woods |
 | Stone Shapes | 32 | Slab and Column in each of the 16 new stones |
@@ -317,18 +368,19 @@ connect to adjacent fences and full blocks and have one-block-high posts and rai
 Their visible parts are used for collision and aiming.
 
 **Torches and lanterns:** place on a full floor block; mine the light or its supporting floor
-to remove it. These have glowing parts and real warm local illumination, with
-the four closest lights active to limit iPad GPU cost. Lights are shadowless.
-Caves reduce ambient daylight so torchlight makes a visible difference. New
-endless terrain does not yet include water simulation or oceans; the original
-island keeps its decorative ocean.
+to remove it. These have glowing parts and real warm local illumination that
+flickers like a flame, with the four closest lights active to limit iPad GPU cost.
+Lights are shadowless. Caves reduce ambient daylight so torchlight makes a visible
+difference. Endless worlds have still rivers and lakes but no flowing water or
+oceans; the original island keeps its decorative ocean.
 
 **Flight:** turn Fly on and steer with the thumbstick or WASD. Hold the keyboard
 up/down arrows to rise/descend smoothly at four blocks per second; release to hover.
 Touchscreen up/down buttons and Space/Shift still move one block per tap.
 Arrow keys move forward/backward when flight is off. Flight respects walls and the
-legacy island boundary; it is not noclip. The ceiling is three blocks above the 40-block
-build height. Turning flight off restores gravity, without fall damage.
+legacy island boundary; it is not noclip. The ceiling is three blocks above the
+world's build height (64 blocks in new worlds, 40 in older ones). Turning flight
+off restores gravity, without fall damage.
 
 **Doors:** select Timber Door, stand back and build on top of a floor with two
 empty cells above it. Orientation follows your facing direction. Aim at the door
@@ -339,7 +391,10 @@ player. Mining either half, or its supporting floor, removes the whole door.
 **Furniture:** search for tables, chairs, beds and bookcases to furnish a house.
 These are real shaped building pieces, not full cubes disguised by names. Turn
 before placing oriented objects. Leave room around their actual legs, seats and
-panels. Beds are decorative: sleeping and skipping the night are not implemented.
+panels. Aim at a **Camp Bed** and press E to rest until sunrise; it also becomes
+your **Home**. A **Workshop Bench** or **Cooking Range** opens the Crafting Bench,
+and a **Shipping Crate** or **Kitchen Cabinet** is a storage chest. All other
+furniture is decorative.
 
 **Signs:** place a sign on a full floor, aim at it and choose **Edit sign** or press
 **E**. Enter up to 96 characters and choose **Save sign**. Text appears in the world
@@ -355,6 +410,57 @@ Removing a supporting wall removes its attached ladder.
 **Gates:** place on a full floor, turning first to choose orientation. Aim at a
 gate and use its Open/Close button or **E**. Gates connect fence openings and use
 their actual open/closed geometry for collision. A gate cannot close through you.
+
+### Backpack, play modes and crafting
+
+Everything you mine goes into your **Explorer's Backpack** (**I**, or the Backpack
+button). Blocks pop out as little spinning cubes and glide into the pack when you
+step near; ores, crystal shards, fish, harvests and ancient relics become
+materials. Tap a block in the backpack to equip it to your active quick slot. Each
+stack holds up to 99,999 and everything saves with the world and its exports.
+
+- **Creative** (the default): you collect everything you mine, but building uses
+  an unlimited supply.
+- **Adventure**: every block you build spends one matching item from your
+  backpack, and the quick bar shows how many you have. Mine or craft more, or
+  switch back to Creative at any time. Fishing needs a Fishing Rod in this mode.
+
+Change **Play mode** in the Backpack; the badge beside the game name shows the
+current mode. A better **pickaxe** extends your reach (Wood 6, Stone 7, Iron 8,
+Crystal 9.5 blocks) and increases ore yield (Iron 2×, Crystal 3×); the pickaxe in
+your hand changes to match.
+
+**Crafting:** press **C**, tap **Craft**, or aim at a placed **Workshop Bench** or
+**Cooking Range** and press E. The bench opens on **✨ Can make now**; the other
+tabs are All, Basics, Smelting, Tools & Gear and Building & Kits. Craftable
+recipes sort first with a green **Craft!** button (plus **Craft ×5** for
+materials). Anything you are missing shows "Need N more …" with a hint about where
+to find it. The first time you open the bench, a starter bundle (8 Timber, 8
+Stone, 4 Sand, 4 Coal and 4 Sticks) is added so you can craft straight away.
+
+| Tab | Recipes |
+| --- | --- |
+| Basics | Oak Planks, Dark Planks, Wooden Sticks, Torches, Workshop Bench |
+| Smelting | Iron, Copper and Gold Ingots, Clear Glass, Fired Brick, Cut Amethyst (coal fuels each) |
+| Tools & Gear | Stone, Iron and Crystal Pickaxes, Explorer's Compass, Lantern Charm, Fishing Rod |
+| Building & Kits | Timber Door, Oak Fence, Oak Stairs, Copper Lantern, Standing Sign, Storage Crate, Waystone Pedestal, Rover Kit, Trail Buggy Kit, Rowboat Kit |
+
+Gear is a one-time upgrade. The **Explorer's Compass** adds a bearing and distance
+to the nearest undiscovered landmark in the top corner of the screen. The
+**Lantern Charm** casts a warm glow around you in caves and at night.
+
+**Storage chests:** a **Shipping Crate** or **Kitchen Cabinet** is a chest. Aim at
+it, press E, then tap items to store or take them (at most 128 chests per world).
+The supply crate at an explorer outpost holds a small bundle of materials the
+first time you search it.
+
+**Waystones:** craft a **Waystone Pedestal** (a Display Pedestal), place it, press
+E and give it a name. Use any waystone to travel to another named one (up to 32
+per world). You arrive beside the pedestal, never inside blocks.
+
+**Home:** tap **🏠 Home** to teleport to your bed, or to the starting meadow if you
+have no bed. Sleeping in a **Camp Bed** sets it as your home and skips to sunrise.
+Home uses the natural ground height, so it cannot drop you into a hole you dug.
 
 ### Streets and drivable rovers
 
@@ -470,7 +576,7 @@ World backups still save the resulting pasted builds.
 2. Search Farming for **Carrot Seedling**, **Berry Seedling** or **Corn Seedling**,
    then build a seedling on the soil.
 3. Aim at it and choose **Tend crop** (E), then **Water crop**. Water is free;
-   no bucket, crafting or survival inventory is needed.
+   no bucket or survival inventory is needed.
 4. Return to play. Crops visibly show seedling, growing and ripe stages; the
    crop dialog reports stage 1/3, 2/3 or 3/3. Growth requires clear sky above.
    Opening menus/dialogs or closing the game pauses growth.
@@ -563,10 +669,11 @@ and worlds are not synced to GitHub or another device.
 ### Rivers, lakes, swimming and rowboats
 
 Worlds created with **Randomize world** (and the first new world on a device)
-use terrain revision 4, which adds still rivers and round lakes beyond the safe
-spawn clearing. Gentle banks slope down to one block above the water. Existing
-worlds keep their original terrain and never gain rivers; make a new world to
-explore them. The original finite island is unchanged.
+use the latest terrain, revision 5, which includes still rivers and round lakes
+beyond the safe spawn clearing (introduced in revision 4). Gentle banks slope down
+to one block above the water. Existing worlds keep their original terrain and
+never gain rivers; make a new world to explore them. The original finite island
+is unchanged.
 
 - **Swimming:** walk into water. You move a little slower and sink gently.
   Hold **↑** (Space) to float up. Push toward a bank to hop out. There is no
@@ -590,25 +697,29 @@ Blocks can refill a gap. Land vehicles are not blocked by water.
 ### Endless exploration
 
 New worlds stream nearby 16-block chunks as you explore in any horizontal
-direction, including negative coordinates. Forest, meadow, desert and snowy
-mountain regions include beaches and connected caves with surface entrances.
-Nearby wildlife follows the explored area. Existing 64 x 64 islands keep their
-original terrain, boundaries and builds; create a new world for endless terrain.
+direction, including negative coordinates. Forest, meadow, cherry grove, pine
+taiga, desert and snowy mountain regions include beaches, rivers, ore veins and
+connected caves with surface entrances. Nearby wildlife follows the explored
+area. Existing 64 x 64 islands keep their original terrain, boundaries and
+builds; create a new world for endless terrain.
 
-Only a 7 x 7 neighborhood is rendered, with nearer chunks loaded first and distant
-meshes disposed. The procedural chunk cache is capped at 128; visited natural
-terrain regenerates from the seed instead of accumulating in memory. Building
-edits remain saved separately. Practical horizontal limits are -1,000,000 through
-999,999 blocks, not mathematical infinity; build height remains 40 blocks.
+An 11 x 11 chunk neighborhood is rendered (9 x 9 on Battery saver), with nearer
+chunks loaded first and distant meshes disposed. The procedural chunk cache is
+capped at 128; visited natural terrain regenerates from the seed instead of
+accumulating in memory. Building edits remain saved separately. Practical
+horizontal limits are -1,000,000 through 999,999 blocks, not mathematical
+infinity. Revision-five worlds are 64 blocks tall; older endless worlds stay 40.
 Very large edited worlds still consume device storage and take longer to save.
 Endless JSON exports use a new version and cannot load in older game versions.
 
 ### Find ruins and keep an exploration journal
 
 **Create a new world for new terrain.** Existing endless worlds keep their saved
-terrain revision (1, 2 or 3), and finite islands keep their old generator. They still get day/night,
+terrain revision (1 through 4), and finite islands keep their old generator. They still get day/night,
 sound, undo and companions; upgrading never inserts a ruin into an existing build.
-New endless worlds use terrain revision 3, which also adds villages and two biomes.
+New endless worlds use terrain revision 5: each revision added more (revision 2
+ruins and biomes, 3 villages, wetlands and mesas, 4 rivers and lakes, 5 the
+64-block height, cherry groves, pine taiga, ore veins and outposts).
 
 1. Pause and choose **Randomize world**, then **Play this world**.
    Tap **Journal** (or **J**) once playing.
@@ -632,20 +743,83 @@ not advance the game. Existing-world journals explain how to start a ruin world.
 
 ### Wetlands, mesas and peaceful villages
 
-New revision-three worlds add **Reed wetlands**, with low wet ground, decorative
+New revision-three worlds (and newer) add **Reed wetlands**, with low wet ground, decorative
 water and reeds, and **Redrock mesas**, with layered red/cream rock plateaus.
 Wetland Water does not flow and does not introduce swimming or drowning.
 
 The journal also hints at seeded villages. Approach their centers near ground
 level to record them, then explore their paths and editable buildings:
-**Reedbank**, **Clayridge**, **Snowbell**, **Sunshade** and **Willowcross** vary with
-the surrounding biome. These are original village structures, not trading NPCs
-or protected settlements. Friendly wildlife can roam nearby; there are no enemies.
+**Reedbank**, **Clayridge**, **Snowbell**, **Sunshade**, **Blossomcross**,
+**Pinehollow** and **Willowcross** vary with the surrounding biome. These are
+original village structures, not protected settlements; each has three friendly
+traders (see below). Friendly wildlife can roam nearby; there are no enemies.
 Repair a village, connect it to your roads, or use blueprints to extend it.
 
-Villages and new biomes appear only in worlds using terrain revision three.
+Villages and new biomes appear only in worlds using terrain revision three or newer.
 Old worlds are not upgraded or overwritten: create a new world to explore the
 new terrain, and keep old builds in their original saved worlds.
+
+### Outposts, the map and village traders
+
+Revision-five worlds also scatter **explorer outposts**: small camps with a
+Workshop Bench, a supply crate and ore samples, one per biome style (for example
+a Greenwood lookout in forests). Open the **Explorer's Map (M)** to see a
+top-down view with biome colors, elevation shading, rivers, lakes, your heading
+and nearby villages, ruins and outposts. Zoom between Close (1×), Regional (2×)
+and Wide (4×). The same dialog lists landmarks near you.
+
+Every village has three animated **traders**. Walk up and press E (or tap
+**Trade with …**) to swap materials. Trading never spends money: you hand over
+items and get items back.
+
+| Trader | Offers |
+| --- | --- |
+| Maren the Mason (Stone Mason) | Stone → Copper Ingots, Sand → Glass, Ancient Relic → Crystal Shards, Stone → Bricks |
+| Bram the Botanist (Master Botanist) | Carrots, Berries or Corn → Gold, Iron or Crystal, Golden Koi → Gold, Timber → Cherry Blossom |
+| Orin the Tinker (Traveling Tinker) | Ancient Relic → Gold, Coal → Torches, Copper Ingots → Lanterns, Pearl Shell → Crystal Shards, Crystal Shards → Waystone Pedestal |
+
+### Fishing
+
+Craft a **Fishing Rod** (3 Sticks and 1 Copper Ingot), face a river or lake and
+tap **Cast fishing line** (E). A red-and-white bobber floats on the water and
+dips with a little splash when a fish nibbles; tap **Reel in catch!** (E) while it
+is biting. Catches are River Trout, Sun Perch, Golden Koi, Pearl Shells and the
+occasional Ancient Relic, all saved in your backpack. In Creative mode you can
+fish without a rod.
+
+### Living weather and nature
+
+Meadows, forests, cherry groves, taiga and wetlands are dotted with **tall grass,
+ferns, mushrooms and flowers** (poppies, dandelions, cornflowers, daisies and
+tulips) that sway in the wind, harder when it rains. Deserts and mesas grow dry
+dead bushes, shores grow **sugar cane**, and wetlands and lakes have floating
+**lily pads**. Plants are decoration you walk straight through. They only grow on
+natural, untouched ground, so your own builds stay tidy, and **Battery saver**
+halves how many there are.
+
+Colorful **butterflies** flutter over meadows, cherry groves, forests, wetlands and
+riverbanks by day (they rest at night, in rain and underground), and warm
+**sparks** float up from torches and lanterns you place. Walk up to a butterfly,
+face it and tap **Catch butterfly** (E) to add it to your **butterfly collection**
+in the Backpack; there are six colors to find (orange, blue, yellow, white, pink
+and violet), and a caught butterfly flutters back after about half a minute.
+
+The sky is alive as well: the sun and moon wear soft glowing halos (warm orange
+at sunrise and sunset), clouds are shaded blocks with darker undersides, and when
+daytime rain clears a **rainbow** arcs across the sky for about a minute and a
+half.
+
+Water is alive too: the surface has a gentle swell, two layers of drifting
+ripples, sparkling sun glints by day and a sky-colored sheen when seen at a low
+angle. It is still, shallow-looking decoration water (it does not flow).
+
+Weather is **Auto (living)** by default: rain falls in grassy biomes and soft snow
+drifts in snowy mountains and pine taiga, while deserts and mesas stay dry. Choose
+**Clear skies** or **Rain / Mountain snow** in the menu. At dusk and night fireflies
+glimmer around you (except in snowy mountains and deserts), cherry groves shed
+drifting petals by day, birds sing by day and crickets chirp in the evening.
+Landings kick up a little dust, sprinting widens your view slightly, and walking
+adds a gentle head bob.
 
 ## Friendly wildlife
 
@@ -678,8 +852,8 @@ home without repeatedly reversing direction at the edge of their roaming area.
 1. Walk within six blocks of a wild creature. Wispuffs and Pebblefolds are easier
    first friends; shy species may move away as you approach.
 2. Tap **Friends** (or **P**). Play pauses while the dialog is open.
-3. Enter a nickname and choose **Offer treat and befriend**. Treats are free in
-   creative mode: no crafting or food inventory is required.
+3. Enter a nickname and choose **Offer treat and befriend**. Treats are always
+   free: no crafting or food inventory is required.
 4. Choose **Back to world**. Your new friend follows at a little distance without
    attacking, breaking blocks or losing its distinctive appearance.
 5. Open Friends to rename it, choose **Stay here** at your base, or **Follow me**
@@ -764,15 +938,27 @@ original drawing made from simple shapes in the game code.
 A 20-minute cycle brings a moving sun, warm sunsets, moonlight and stars.
 Night is deliberately readable and peaceful; it does not spawn enemies or damage
 your builds. Your world's clock saves with it and pauses in menus and dialogs.
-Use **II → Set time of day** to jump to Day, Sunset, Night or Sunrise. Time then
+Use **II → Set time of day** to jump to Day, Sunset, Night or Sunrise, or sleep in
+a Camp Bed to skip to sunrise. Time then
 continues normally when you return to play. Underground lighting remains dim
 regardless of the time outside, so torches are useful in caves and at night.
 
-Sound starts **Off** each time the game opens. In the pause menu choose
-**Sound → On** to enable quiet original synthesized footsteps, building/mining
-tones, doors, undo and nearby creature calls. Sound requires a tap to activate
-on Safari; check the device's volume if nothing is audible. There is no downloaded
-music, voice chat or microphone use. All sounds work offline and pause with play.
+**Sound** and **Music** are on by default and start when you tap **Enter your
+world** (Safari requires a tap before it plays audio; check the device volume if
+nothing is audible). Everything is synthesized in the browser, with no downloaded
+recordings:
+
+- **Natural Foley:** footsteps, mining and building change with the surface you
+  touch (grass, stone, wood, sand, snow, water or crystal), plus jumps, landings,
+  splashes, doors, crafting, pickups and creature calls.
+- **Ambience:** a soft breeze that swells and ebbs (stronger when you fly, in forests
+  and in rain), gentle lapping and little bubbles near ponds, rivers and lakes,
+  drips that echo in caves, gentle rain, woodland birdsong by day and evening
+  crickets.
+- **Music:** slow, original ambient piano phrases drift in and out.
+
+Turn **Sound** and **Music** off separately in the menu. There is no voice chat or
+microphone use. All sounds work offline and pause with play.
 
 ## Building tutorials
 
@@ -818,8 +1004,8 @@ music, voice chat or microphone use. All sounds work offline and pause with play
 
 Flight makes castles, treehouses, floating sculptures, glass domes and long
 bridges possible. Structures do not collapse: unsupported blocks stay in place.
-Most materials are visual building choices; functional factories and farming
-are described above, with five simple recipes rather than a full crafting tree.
+Crafting, factories and farming are described above; most other materials are
+visual building choices.
 Build one floor or section at a time; the latest 100 edits can be undone during
 the current session. Blueprints copy/rotate structures; arbitrary area-fill is
 not implemented.
@@ -844,8 +1030,11 @@ not implemented.
   otherwise use click-and-drag looking.
 - **It will not start offline:** first open the production/HTTPS version online
   and wait for **Ready offline**. The development server is online-only.
-- **An update has not appeared:** reconnect, open the game, pause until Saved,
-  then reload. Avoid reloading while an important change is still unsaved.
+- **An update has not appeared:** reconnect and open the game. It checks for a
+  new version when it starts and whenever you switch back to it. From the menu it
+  reloads itself; during play a toast says a newer version is ready, so pause until
+  Saved, then reload. If the old look persists, reload once more (the offline cache
+  swaps in on the next load). Avoid reloading while a change is still unsaved.
 
 ## GitHub deployment
 
@@ -883,12 +1072,13 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/terrain.js`: versioned endless biomes/caves/ruins and chunk limits.
 - `src/discoveries.js`: nearby landmark discovery and bounded journal records.
 - `src/play-state.js`: backward-compatible clock, companion and journal save validation.
-- `src/atmosphere.js`: saved-time sky, sun, moon, stars and underground lighting.
-- `src/audio.js`: opt-in, gesture-enabled procedural audio with bounded voices.
+- `src/atmosphere.js`: saved-time sky, sun, moon, stars, clouds and underground lighting.
+- `src/audio.js`: gesture-enabled synthesized Foley, ambience (wind, water, cave drips, rain, birds, crickets) and ambient piano music with bounded voices.
 - `src/companion-state.js`: validated named companion snapshots.
 - `src/world-library.js`: transactional IndexedDB world snapshots and migration.
 - `src/lighting.js`: capped nearby torch lights.
-- `src/textures.js`: original procedural block textures, including transparent windows.
+- `src/textures.js`: original procedural block textures with a saturation/contrast pass, including transparent windows.
+- `src/voxel-shading.js`, `src/biome-tint.js`: Minecraft-style face shading, ambient occlusion, skylight and torch glow, and smooth per-biome grass/leaf tinting.
 - `src/inventory.js`: searchable, categorized touch inventory.
 - `src/main.js`: Three.js chunk meshes, fixed-step physics, controls, saving and offline status.
 - `src/creatures.js`: original friendly wildlife, local steering and nearby trait labels.
@@ -898,6 +1088,18 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/swimming.js`, `src/vehicles.js`: swimming and rowboats on still water.
 - `src/farming-state.js`, `src/farming.js`: crops, greenhouses, sprinklers, Watering Can and harvest/produce tallies.
 - `src/held-tool.js`: first-person pickaxe, action swing and responsive overlay framing.
+- `src/backpack-state.js`, `src/crafting.js`: the validated Explorer's Backpack, starter bundle, pickaxe tiers, and the 27 recipes with "where to find it" hints.
+- `src/drops.js`, `src/particles.js`: spinning block drops with a pickup magnet, and block-break/landing particles.
+- `src/storage-state.js`, `src/waystones-state.js`, `src/home-state.js`: storage chests, fast-travel waystones, and bed/home with a safe natural spawn.
+- `src/world-map.js`, `src/villagers.js`, `src/fishing.js`: the explorer map, village traders and trade tables, and fishing.
+- `src/weather.js`, `src/ambient-life.js`: rain and snow, fireflies and cherry petals.
+- `src/photo.js`: photo file names and delivery through the share sheet or a download.
+- `src/butterflies.js`, `src/embers.js`: daytime butterflies (pure wander and flap maths, biome counts) and rising torch sparks, each in a single instanced mesh.
+- `src/avatar.js`: the third-person explorer (blocky model, outfits, pure walk/jump/fly/swim/mine poses) and the wall-aware third-person camera.
+- `src/rainbow.js`: the post-rain rainbow arc and its pure timing state machine.
+- `src/water.js`: the animated water material (swell, ripples, sun glints, sky sheen) built on the voxel lighting.
+- `src/plants.js`, `src/plant-textures.js`: biome-aware tall grass, flowers, mushrooms, ferns, dead bushes, sugar cane and lily pads as alpha-tested cross-quads with shared wind sway.
+- `src/context-action.js`: the label for the context button under the crosshair.
 - `vite.config.js`: generates the versioned, precached production service worker.
 - `scripts/icons.mjs`: generates original PNG home-screen icons without extra dependencies.
 - `tests/world.test.js`: world round trips, validation, ray traversal and collision.
@@ -907,22 +1109,24 @@ depends on the iPad; real-device Safari testing remains recommended.
 
 ## What is not in the game yet
 
-This is a small, peaceful creative sandbox. There is
-no survival, health, hunger, combat, hostile spawning, general crafting,
-inventory scarcity or breeding. There are no portals, alternate realms,
-flowing water or oceans in endless worlds, NPC traffic or trading,
-logic circuits, multiplayer, cloud sync, upper slabs, slab combining,
-blueprint file sharing or arbitrary area-fill tools.
+This is a peaceful sandbox adventure. There is no health, hunger, combat, hostile
+spawning or breeding, and Creative mode never runs short of blocks (optional
+Adventure mode asks you to gather and craft them). There are no portals,
+alternate realms, flowing water or oceans in endless worlds, NPC traffic, logic
+circuits, multiplayer, cloud sync, upper slabs, slab combining, blueprint file
+sharing or arbitrary area-fill tools.
 The original finite island's ocean is decorative and does not simulate water.
 Blocks do not fall, melt or catch fire. Only the Farming seedlings grow; factories
-use a small explicit recipe list, not a full resource economy. Blast Crates require
-deliberate confirmation and never chain-react. Creature companions cannot be
-ridden or released yet. Farm animals cannot breed or be led on a rope, and
-only the Breezemane can be ridden. Farm produce is a collection count only;
-there is no cooking, selling or crafting with it.
+use a small explicit recipe list, and the Crafting Bench has 27 fixed recipes
+rather than a free-form crafting grid. Village traders swap items, never money.
+Blast Crates require deliberate confirmation and never chain-react. Creature
+companions cannot be ridden or released yet. Farm animals cannot breed or be led
+on a rope, and only the Breezemane can be ridden. Farm produce is a collection
+count only; there is no cooking or selling.
 
-The world is much wider than the original island but still only 40 blocks high,
-with practical horizontal coordinate limits and a bounded nearby render distance.
+The world is much wider than the original island, and new worlds are 64 blocks
+high, with practical horizontal coordinate limits and a bounded nearby render
+distance.
 The browser can evict local storage, so exported backups remain essential.
 Physical iPad Safari performance and sound should be checked on the target device.
 

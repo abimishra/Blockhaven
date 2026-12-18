@@ -14,16 +14,33 @@ import { HORSE, PET_LIMIT, ANIMAL_SPECIES, PRODUCE } from './animal-state.js';
 import { createBlockAtlas } from './textures.js';
 import { createChunkLighting } from './voxel-shading.js';
 import { createBlockParticles } from './particles.js';
+import { createBlockDrops } from './drops.js';
+import { createWeatherSystem } from './weather.js';
+import { createRainbow } from './rainbow.js';
+import { BUTTERFLY_COLORS, BUTTERFLY_ITEM_KEYS, createButterflies } from './butterflies.js';
+import { deliverPhoto, photoFileName } from './photo.js';
+import { createEmbers } from './embers.js';
+import { OUTFITS, createAvatar, thirdPersonCamera } from './avatar.js';
+import { renderExplorerMap } from './world-map.js';
+import { createVillagers, tradeWithVillager } from './villagers.js';
+import { createAmbientLife } from './ambient-life.js';
+import { createFishing } from './fishing.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
+import { createChunkTint, tintKind } from './biome-tint.js';
+import { createWaterMaterial, updateWater } from './water.js';
+import { appendPlant, caneHeight, createPlantMaterial, groundKind, hash3, lilyPadFor, plantFor, wind } from './plants.js';
 import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, nearbyOutposts, outpostSite, LATEST_TERRAIN } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
 import { EditHistory } from './edit-history.js';
 import { createAtmosphere, sampleDay, DAY_LENGTH } from './atmosphere.js';
 import { createGameAudio } from './audio.js';
 import { discoverRuin, discoverVillage, discoverOutpost } from './discoveries.js';
-import { PICKAXE_TIERS, collectMinedBlock, consumeBackpackItem, addBackpackItem, getItemCount, itemInfo, normalizeBlockItemId, totalBackpackCount, awardDiscoveryLoot, awardHarvestLoot } from './backpack-state.js';
-import { RECIPES, canCraft, craftRecipe, isGearOwned } from './crafting.js';
+import { PICKAXE_TIERS, collectMinedBlock, consumeBackpackItem, addBackpackItem, getItemCount, itemInfo, normalizeBlockItemId, totalBackpackCount, awardDiscoveryLoot, awardHarvestLoot, grantStarterKit } from './backpack-state.js';
+import { RECIPES, canCraft, craftRecipe, isGearOwned, missingIngredients, craftableRecipes } from './crafting.js';
+import { isChestBlock, getChestItems, depositToChest, withdrawFromChest, pruneMissingChests } from './storage-state.js';
+import { isWaystoneBlock, registerWaystone, pruneMissingWaystones, findWaystoneArrival } from './waystones-state.js';
+import { setHome, homeCell, naturalSpawn } from './home-state.js';
 import { createLocalId } from './local-id.js';
 import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
@@ -64,7 +81,19 @@ async function offlineSetup() {
     return;
   }
   try {
+    // Only an *update* (a page that already had a worker) should trigger the refresh flow.
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      refreshing = true;
+      // Safe to refresh from the menu; during play, never yank the world away from a child.
+      if ($('hud').hidden) location.reload();
+      else toast('A newer Blockhaven is ready! Pause the game and reload the page to get it.');
+    });
     const registration = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+    registration.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) registration.update().catch(() => {}); });
     const watch = worker => {
       if (!worker) return;
       const update = () => {
@@ -155,22 +184,74 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas: $('world'), antialias: false, powerPreference: 'high-performance' });
   renderer.setClearColor(0xa6cbd0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const blastEffect = createBlastEffect(scene);
   const particles = createBlockParticles(scene);
+  const weather = createWeatherSystem(scene);
+  const rainbow = createRainbow(scene);
+  const butterflies = createButterflies(scene);
+  const embers = createEmbers(scene);
+  const sunBearing = new THREE.Vector3();
+  const ambientLife = createAmbientLife(scene);
+  const fishing = createFishing(scene);
+  let drops = createBlockDrops(scene, world);
   let blastSoundPending = false;
   scene.fog = new THREE.Fog(0xa6cbd0, 62, 152);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 185);
   camera.rotation.order = 'YXZ';
   const heldTool = createHeldTool();
+  const avatar = createAvatar(scene);
+  const viewPrefs = (() => { try { return JSON.parse(localStorage.getItem('blockhaven-view') || '{}'); } catch { return {}; } })();
+  let thirdPerson = viewPrefs.third === true, outfitIndex = Number.isInteger(viewPrefs.outfit) ? viewPrefs.outfit : 0;
+  avatar.setOutfit(outfitIndex);
+  const baseSwing = heldTool.swing.bind(heldTool), baseTier = heldTool.setTier.bind(heldTool);
+  heldTool.swing = () => { baseSwing(); avatar.swing(); };
+  heldTool.setTier = tier => { baseTier(tier); avatar.setPickaxe((PICKAXE_TIERS[tier] ?? PICKAXE_TIERS.wood).color); };
+  const saveViewPrefs = () => { try { localStorage.setItem('blockhaven-view', JSON.stringify({ third: thirdPerson, outfit: outfitIndex })); } catch { /* private mode */ } };
+  function syncViewUI() {
+    $('view-toggle').setAttribute('aria-pressed', String(thirdPerson));
+    $('view-toggle').textContent = thirdPerson ? 'View: 3rd' : 'View: 1st';
+    $('outfit-toggle').hidden = !thirdPerson;
+  }
+  syncViewUI();
+  function toggleView() {
+    thirdPerson = !thirdPerson;
+    syncViewUI(); saveViewPrefs();
+    toast(thirdPerson ? 'Third-person view: you can see your explorer! Tap 👕 Outfit to change clothes.' : 'First-person view.');
+    audio.play('friend');
+  }
+  let photoRequested = false;
+  function takePhoto() {
+    if (!playing) return;
+    photoRequested = true;
+  }
+  function capturePhoto() {
+    renderer.domElement.toBlob(async blob => {
+      if (!blob) { toast('Sorry, the photo did not work. Try again!'); return; }
+      const flash = $('photo-flash');
+      flash.className = 'on';
+      audio.play('shutter');
+      requestAnimationFrame(() => requestAnimationFrame(() => { flash.className = 'fade'; }));
+      gameEvents.emit('photo');
+      const result = await deliverPhoto(blob, photoFileName($('world-name').textContent));
+      if (result === 'shared') toast('📸 Photo shared! Choose Save Image to keep it.');
+      else if (result === 'downloaded') toast('📸 Photo saved to your downloads!');
+    }, 'image/png');
+  }
+  function nextOutfit() {
+    outfitIndex = (outfitIndex + 1) % OUTFITS.length;
+    const outfit = avatar.setOutfit(outfitIndex);
+    saveViewPrefs();
+    toast(`New look: ${outfit.name} outfit!`);
+    audio.play('craft');
+  }
   heldTool.setTier(world.playState.backpack.pickaxe);
-  const daylight = new THREE.HemisphereLight(0xdcecff, 0x79745b, 2.4);
+  const daylight = new THREE.HemisphereLight(0xe4f0ff, 0xb4ab92, 1.75);
   scene.add(daylight);
-  const sun = new THREE.DirectionalLight(0xffefd0, 2.1);
+  const sun = new THREE.DirectionalLight(0xfff1d6, 1.45);
   sun.position.set(45, 70, 20);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -187,6 +268,8 @@ async function start() {
   const atlas = createBlockAtlas();
   const material = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true });
   const glassMaterial = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const plantMaterial = createPlantMaterial(atlas.texture);
+  const waterMaterial = createWaterMaterial();
   const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffc36c });
   const torchLighting = createTorchLighting(scene);
   torchLighting.refresh(world);
@@ -264,8 +347,40 @@ async function start() {
       scene.remove(old);
       old.traverse(child => { if (child.isMesh) child.geometry.dispose(); });
     }
-    const parts = Array.from({ length: 3 }, () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [] }));
+    const parts = Array.from({ length: 5 }, () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [], sways: [] }));
     const chunkLight = createChunkLighting(world, cx, cz, CHUNK);
+    const chunkTint = createChunkTint(world, cx, cz, CHUNK);
+    const tintOf = new Map();
+    const plantSeed = world.seed ?? 0;
+    const sparsePlants = Number($('quality').value) < 1;
+    const plantOffset = (wx, wz) => [wx - cx * CHUNK, wz - cz * CHUNK];
+    const addDecor = (x, y, z, block, definition, waterBlock) => {
+      const ground = waterBlock ? null : groundKind(definition);
+      if (!waterBlock && !ground) return;
+      if (world.get(x, y + 1, z) !== 0 || world.isEdited(x, y, z)) return;
+      const [lx, lz] = plantOffset(x, z);
+      const biome = chunkTint.biomeAt(x, z);
+      if (waterBlock) {
+        if (lilyPadFor({ biome, seed: plantSeed, x, y, z })) {
+          appendPlant(parts[3], atlas, 'lilypad', { lx, y, lz, wx: x, wz: z, light: chunkLight(x, y, z, [0, 1, 0], [0, 1, 0], false), seed: plantSeed, offsetY: 0.86 });
+        }
+        return;
+      }
+      if (y + 1 >= (world.height ?? HEIGHT)) return;
+      const nearWater = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => isWater(world.get(x + dx, y, z + dz)) || isWater(world.get(x + dx, y - 1, z + dz)));
+      const kind = plantFor({ biome, ground, seed: plantSeed, x, y, z, nearWater });
+      if (!kind || (sparsePlants && kind !== 'cane' && hash3(plantSeed ^ 0x11, x, z, y) < 0.5)) return;
+      const light = chunkLight(x, y + 1, z, [0, 1, 0], [0, 1, 0], false);
+      const tint = chunkTint(x, z, 'grass');
+      if (kind === 'cane') {
+        const count = caneHeight(plantSeed, x, y, z);
+        for (let i = 0; i < count; i++) {
+          appendPlant(parts[3], atlas, kind, { lx, y: y + 1, lz, wx: x, wz: z, light, tint, seed: plantSeed, offsetY: i, swayFrom: i / count, swayTo: (i + 1) / count });
+        }
+        return;
+      }
+      appendPlant(parts[3], atlas, kind, { lx, y: y + 1, lz, wx: x, wz: z, light, tint, seed: plantSeed });
+    };
     const maxY = world.height ?? HEIGHT;
     for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let y = 0; y < maxY; y++) {
       const block = world.get(x, y, z);
@@ -273,9 +388,10 @@ async function start() {
       const definition = BLOCKS[block], shapes = blockShapes(block, world, x, y, z);
       const waterBlock = isWater(block);
       const waterTop = waterBlock && !isWater(world.get(x, y + 1, z)) ? 0.86 : 1;
+      addDecor(x, y, z, block, definition, waterBlock);
       for (const rawBounds of shapes) {
         const bounds = waterBlock ? { min: rawBounds.min, max: [rawBounds.max[0], waterTop, rawBounds.max[2]] } : rawBounds;
-        const { positions, normals, uvs, colors, indices } = parts[bounds.emissive ? 2 : Number(Boolean(definition.transparent))];
+        const { positions, normals, uvs, colors, indices } = parts[bounds.emissive ? 2 : waterBlock ? 4 : Number(Boolean(definition.transparent))];
         for (const { n, v } of faces) {
           const neighbor = world.get(x + n[0], y + n[1], z + n[2]);
           const neighborDoor = doorInfo(neighbor);
@@ -303,7 +419,13 @@ async function start() {
             } else {
               const [r, g, b] = chunkLight(x, y, z, n, v[i], fullOpaque);
               shades.push((r + g + b) / 3);
-              colors.push(r * shade, g * shade, b * shade);
+              let tr = 1, tg = 1, tb = 1;
+              const kind = tintOf.get(block) ?? tintOf.set(block, tintKind(definition) ?? '').get(block);
+              if (kind && n[1] >= 0) {
+                [tr, tg, tb] = chunkTint(x + v[i][0], z + v[i][2], kind);
+                if (kind === 'grass' && !n[1]) { tr = 1 + (tr - 1) * 0.5; tg = 1 + (tg - 1) * 0.5; tb = 1 + (tb - 1) * 0.5; }
+              }
+              colors.push(r * shade * tr, g * shade * tg, b * shade * tb);
             }
           }
           if (shades[0] + shades[2] > shades[1] + shades[3]) indices.push(base, base + 1, base + 3, base + 1, base + 2, base + 3);
@@ -312,18 +434,19 @@ async function start() {
       }
     }
     const group = new THREE.Group();
-    parts.forEach(({ positions, normals, uvs, colors, indices }, part) => {
+    parts.forEach(({ positions, normals, uvs, colors, indices, sways }, part) => {
       if (!indices.length) return;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
       geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      if (part === 3) geometry.setAttribute('sway', new THREE.Float32BufferAttribute(sways, 1));
       geometry.setIndex(indices);
       geometry.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geometry, part === 2 ? flameMaterial : part ? glassMaterial : material);
+      const mesh = new THREE.Mesh(geometry, part === 4 ? waterMaterial : part === 3 ? plantMaterial : part === 2 ? flameMaterial : part ? glassMaterial : material);
       mesh.castShadow = part === 0;
-      mesh.receiveShadow = part !== 2;
+      mesh.receiveShadow = part < 2;
       mesh.position.set(cx * CHUNK, 0, cz * CHUNK);
       group.add(mesh);
     });
@@ -378,6 +501,8 @@ async function start() {
     signLabels.refresh(world);
     factories.refresh();
     farming.refresh();
+    pruneMissingChests(world.playState.chests, world);
+    pruneMissingWaystones(world.playState.waystones, world);
     const affected = new Set();
     for (const [x, y, z] of cells) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (world.inBounds(x + dx, y, z + dz)) affected.add(`${Math.floor((x + dx) / CHUNK)},${Math.floor((z + dz) / CHUNK)}`);
@@ -405,7 +530,7 @@ async function start() {
   sea.position.set(32, 4.65, 32);
   sea.visible = !world.endless;
   scene.add(sea);
-  const cloudMaterial = new THREE.MeshLambertMaterial({ color: 0xf6f1dc });
+  const cloudMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
   const atmosphere = createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial });
   function syncTimePicker() {
     $('time-of-day').value = { day: '0', sunset: '300', night: '600', sunrise: '900' }[sampleDay(world.playState.time).phase];
@@ -448,6 +573,12 @@ async function start() {
     world.playState.time = Number(event.target.value);
     markDirty(); save();
   });
+  $('weather-mode').value = world.playState.weather.mode;
+  $('weather-mode').addEventListener('change', event => {
+    world.playState.weather.mode = event.target.value;
+    world.playState.weather.raining = event.target.value === 'rain';
+    markDirty(); save();
+  });
   const selection = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.006, 1.006, 1.006)), new THREE.LineBasicMaterial({ color: 0x18231e }));
   selection.visible = false;
   scene.add(selection);
@@ -457,7 +588,8 @@ async function start() {
   let ridingId = world.playState.ridingId ?? null;
   let animals = createAnimals(world, creatureAnchor, { pets: world.playState.pets, ridingId });
   ridingId = animals.ridingId();
-  scene.add(animals.group);
+  let villagers = createVillagers(world, creatureAnchor);
+  scene.add(animals.group, villagers.group);
   let creatureTime = 0;
   function resetCreatures(preserveCompanions = true) {
     if (preserveCompanions) {
@@ -465,14 +597,17 @@ async function start() {
       world.playState.pets = animals.snapshot();
     }
     scene.remove(creatures.group);
+    scene.remove(villagers.group);
     creatures.dispose();
     animals.dispose();
+    villagers.dispose();
     creatureAnchor = { x: player.x, z: player.z };
     creatures = createCreatures(world, creatureAnchor, { companions: world.playState.companions });
     animals = createAnimals(world, creatureAnchor, { pets: world.playState.pets, ridingId });
+    villagers = createVillagers(world, creatureAnchor);
     ridingId = animals.ridingId();
     creatureTime = 0;
-    scene.add(creatures.group, animals.group);
+    scene.add(creatures.group, animals.group, villagers.group);
   }
   function snapshotAnimals() {
     world.playState.pets = animals.snapshot();
@@ -568,7 +703,9 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog', 'map-dialog', 'chest-dialog', 'waystone-dialog', 'trade-dialog']) if ($(id).open) $(id).close();
+    fishing.cancel();
+    sweepDrops();
     inventory.close();
     playing = false;
     tutorial.setPaused(true);
@@ -628,13 +765,17 @@ async function start() {
   }
   function renderHotbar() {
     $('hotbar').replaceChildren();
+    const bp = world.playState.backpack;
+    const showCounts = bp?.mode === 'adventure';
     builder.slots.forEach((id, slot) => {
       const button = document.createElement('button');
       button.className = `slot${slot === builder.active ? ' selected' : ''}`;
       button.dataset.slot = slot;
       button.dataset.block = id;
       button.setAttribute('aria-label', `Select ${BLOCKS[id].name}`);
-      button.innerHTML = `<kbd>${slot + 1}</kbd><span class="block-icon" style="background:${BLOCKS[id].color}"></span><small>${BLOCKS[id].name}</small>`;
+      const count = showCounts ? getItemCount(bp, `b:${normalizeBlockItemId(id) ?? id}`) : null;
+      const badge = showCounts ? `<span class="slot-count">${count}</span>` : '';
+      button.innerHTML = `<kbd>${slot + 1}</kbd>${badge}<span class="block-icon" style="background:${BLOCKS[id].color}"></span><small>${BLOCKS[id].name}</small>`;
       button.addEventListener('click', () => selectSlot(slot));
       $('hotbar').append(button);
     });
@@ -806,13 +947,164 @@ async function start() {
     releaseInput(); updateFlightUI(); snapshotAnimals(); markDirty();
     toast(`You hopped off ${horse.name}.`);
   }
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers', 'backpack', 'craft']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers', 'backpack', 'craft', 'map', 'chest', 'waystone', 'trade']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       if (document.querySelector('dialog[open]')) return;
       playing = resumeAfterUtility; resumeAfterUtility = false;
       if (playing) { tutorial.setPaused(false); captureMouse(); resumeAudio(); }
     });
+  }
+  let activeVillager = null;
+  function renderTrade() {
+    if (!activeVillager) return;
+    const bp = world.playState.backpack;
+    $('trade-title').textContent = activeVillager.name;
+    $('trade-subtitle').textContent = `${activeVillager.title} of ${activeVillager.village} · Exchange collected materials and relics.`;
+    $('trade-list').replaceChildren(...activeVillager.trades.map(trade => {
+      const [giveKey, giveAmt] = trade.give, [getKey, getAmt] = trade.get;
+      const have = getItemCount(bp, giveKey), ready = have >= giveAmt;
+      const giveInfo = itemInfo(giveKey), getInfo = itemInfo(getKey);
+      const card = document.createElement('div');
+      card.className = `craft-card${ready ? ' craft-ready' : ''}`;
+      card.innerHTML = `<div class="craft-head"><strong>${getInfo?.name || getKey} ×${getAmt}</strong><span class="craft-ing ${ready ? 'ok' : 'missing'}">Give ${giveInfo?.name || giveKey} ${have}/${giveAmt}</span></div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = 'Trade';
+      btn.disabled = !ready;
+      btn.addEventListener('click', () => {
+        const res = tradeWithVillager(bp, activeVillager.role, trade.id);
+        $('trade-message').textContent = res.error || `Traded for ${res.traded}!`;
+        if (!res.error) { audio.play('friend'); syncBackpackUI(); markDirty(); save(); }
+        renderTrade();
+      });
+      card.append(btn);
+      return card;
+    }));
+  }
+  let chestCell = null, waystoneCell = null;
+  function renderChest() {
+    if (!chestCell) return;
+    const [cx, cy, cz] = chestCell;
+    const stored = getChestItems(world.playState.chests, cx, cy, cz);
+    const storedEntries = Object.entries(stored).sort((a, b) => b[1] - a[1]);
+    $('chest-coords').textContent = `Chest at X ${cx}, Y ${cy}, Z ${cz} · Tap stored items to take, or backpack items to store.`;
+    $('chest-empty').hidden = storedEntries.length > 0;
+    $('chest-stored').replaceChildren(...storedEntries.map(([key, count]) => {
+      const info = itemInfo(key);
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'bp-slot';
+      btn.innerHTML = `<span class="bp-swatch" style="background:${info?.color || '#888'}"></span><span class="bp-name">${info?.name || key}</span><span class="bp-count">×${count}</span>`;
+      btn.addEventListener('click', () => {
+        const res = withdrawFromChest(world.playState.chests, world.playState.backpack, cx, cy, cz, key, Math.min(count, 8));
+        $('chest-message').textContent = res.error || `Took ${info?.name || key} ×${res.taken}.`;
+        if (!res.error) { audio.play('pickup'); syncBackpackUI(); markDirty(); save(); }
+        renderChest();
+      });
+      return btn;
+    }));
+    const bpEntries = Object.entries(world.playState.backpack.items).sort((a, b) => b[1] - a[1]);
+    $('chest-backpack').replaceChildren(...bpEntries.map(([key, count]) => {
+      const info = itemInfo(key);
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'bp-slot';
+      btn.innerHTML = `<span class="bp-swatch" style="background:${info?.color || '#888'}"></span><span class="bp-name">${info?.name || key}</span><span class="bp-count">×${count}</span>`;
+      btn.addEventListener('click', () => {
+        const res = depositToChest(world.playState.chests, world.playState.backpack, cx, cy, cz, key, Math.min(count, 8));
+        $('chest-message').textContent = res.error || `Stored ${info?.name || key} ×${res.stored}.`;
+        if (!res.error) { audio.play('build', 'wood'); syncBackpackUI(); markDirty(); save(); }
+        renderChest();
+      });
+      return btn;
+    }));
+  }
+  function renderWaystones() {
+    pruneMissingWaystones(world.playState.waystones, world);
+    const list = world.playState.waystones;
+    const current = waystoneCell && list.find(w => w.cell[0] === waystoneCell[0] && w.cell[1] === waystoneCell[1] && w.cell[2] === waystoneCell[2]);
+    $('waystone-coords').textContent = waystoneCell
+      ? `Waystone at X ${waystoneCell[0]}, Y ${waystoneCell[1]}, Z ${waystoneCell[2]}${current ? ` · Named “${current.name}”` : ' · Not yet named'}`
+      : 'Manage your Waystones.';
+    $('waystone-name').value = current ? current.name : '';
+    $('waystone-empty').hidden = list.length > 0;
+    $('waystone-list').replaceChildren(...list.map(stone => {
+      const li = document.createElement('li');
+      const isHere = waystoneCell && stone.cell.every((v, i) => v === waystoneCell[i]);
+      const span = document.createElement('span');
+      const dist = Math.round(Math.hypot(stone.cell[0] - player.x, stone.cell[2] - player.z));
+      span.textContent = `${stone.name} (${stone.cell.join(' / ')} · ${dist}m)`;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = isHere ? 'Here' : 'Travel';
+      btn.disabled = Boolean(isHere);
+      btn.addEventListener('click', () => {
+        $('waystone-dialog').close();
+        teleportTo(stone.cell, `Traveled to ${stone.name}!`);
+      });
+      li.append(span, btn);
+      return li;
+    }));
+  }
+  function teleportTo(cell, message) {
+    if (drivingId) { toast('Hop out of the vehicle first, then try again.'); return false; }
+    if (ridingId) { toast('Hop off your horse first, then try again.'); return false; }
+    fishing.cancel();
+    particles.burst([Math.floor(player.x), Math.floor(player.y), Math.floor(player.z)], '#ffd56b', 14);
+    const arrival = findWaystoneArrival(world, cell, collides);
+    player.x = arrival.x; player.y = arrival.y; player.z = arrival.z;
+    velocity = 0; grounded = false; flightY = player.y;
+    streamTerrain(true); resetCreatures(); markDirty(); save();
+    particles.burst([Math.floor(player.x), Math.floor(player.y), Math.floor(player.z)], '#ffd56b', 14);
+    audio.play('craft');
+    toast(message);
+    return true;
+  }
+  $('home-toggle').addEventListener('click', () => {
+    if (!playing) return;
+    const home = homeCell(world, naturalSpawn(world));
+    teleportTo(home.cell, home.isBed ? 'Welcome home! Your bed is right here.' : 'Welcome home to the starting meadow! Sleep in a bed to make it your new home.');
+  });
+  $('waystone-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!waystoneCell) return;
+    const res = registerWaystone(world.playState.waystones, world, ...waystoneCell, $('waystone-name').value);
+    $('waystone-message').textContent = res.error || `Waystone “${res.waystone.name}” is ready for fast travel!`;
+    if (!res.error) { audio.play('friend'); markDirty(); save(); renderWaystones(); }
+  });
+  let mapScale = 2;
+  function renderMap() {
+    const biome = world.endless ? terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).biome : 'Original island';
+    $('map-coords').textContent = `Position: X ${Math.floor(player.x)}, Y ${Math.floor(player.y)}, Z ${Math.floor(player.z)} · ${biome}`;
+    const { landmarks } = renderExplorerMap($('explorer-map'), world, player, mapScale);
+    $('map-zoom').querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(Number(btn.dataset.zoom) === mapScale)));
+    $('map-landmarks').replaceChildren(...landmarks.map(site => {
+      const li = document.createElement('li');
+      li.innerHTML = `<span>${site.discovered ? '✓ ' : ''}${site.name} (${site.biome})</span><span>${site.dist}m · X ${site.x}, Z ${site.z}</span>`;
+      return li;
+    }));
+  }
+  $('map-zoom').querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+    mapScale = Number(btn.dataset.zoom);
+    renderMap();
+  }));
+  function openMap() { openUtilityDialog('map-dialog', renderMap); }
+  $('map-toggle').addEventListener('click', openMap);
+  function collectDropIds(blockIds, silent = false) {
+    if (!blockIds.length) return;
+    const summary = [];
+    for (const id of blockIds) {
+      const awarded = collectMinedBlock(world.playState.backpack, id);
+      summary.push(...awarded);
+    }
+    if (summary.length) {
+      syncBackpackUI(); markDirty();
+      if (!silent) {
+        audio.play('pickup');
+        const notable = summary.filter(item => item.key.startsWith('i:') || item.count > 1);
+        if (notable.length) toast(`Collected ${notable.map(i => `${i.name} ×${i.count}`).join(' + ')}`);
+      }
+    }
+  }
+  function sweepDrops() {
+    collectDropIds(drops.collectAll(), true);
   }
   let craftCategory = 'All';
   const searchedCrates = new Set();
@@ -821,6 +1113,7 @@ async function start() {
     $('backpack-toggle').textContent = `Backpack (${totalBackpackCount(bp)})`;
     $('mode-badge').textContent = bp.mode === 'adventure' ? 'ADVENTURE' : 'CREATIVE';
     heldTool.setTier(bp.pickaxe);
+    renderHotbar();
   }
   function renderBackpack() {
     const bp = world.playState.backpack;
@@ -832,6 +1125,8 @@ async function start() {
       `${tier.name} (reach ${tier.reach}, ${tier.oreYield}× ores)`,
       bp.compass ? "Explorer's Compass: active" : 'Compass: craftable',
       bp.lanternCharm ? 'Lantern Charm: glowing' : 'Lantern Charm: craftable',
+      bp.fishingRod ? 'Fishing Rod: ready' : 'Fishing Rod: craftable',
+      `Butterflies: ${BUTTERFLY_ITEM_KEYS.filter(item => getItemCount(bp, item) > 0).length}/${BUTTERFLY_ITEM_KEYS.length} colors`,
     ];
     $('backpack-gear').replaceChildren(...pills.map(text => {
       const span = document.createElement('span');
@@ -852,69 +1147,111 @@ async function start() {
           renderHotbar(); inventory.select(selected); markDirty();
           $('backpack-message').textContent = `Equipped ${info.name} to slot ${builder.active + 1}.`;
         } else {
-          $('backpack-message').textContent = `${info?.name || key} (${info?.category || 'Material'}) — use it at the Crafting Bench!`;
+          $('backpack-message').textContent = info?.category === 'Critter'
+            ? `${info.name} — part of your butterfly collection! Can you catch all six colors?`
+            : `${info?.name || key} (${info?.category || 'Material'}) — use it at the Crafting Bench!`;
         }
       });
       return btn;
     }));
   }
+  function recipeIcon(recipe) {
+    if (recipe.gear?.pickaxe) return PICKAXE_TIERS[recipe.gear.pickaxe]?.color || '#d6ea9e';
+    if (recipe.gear) return '#f3d38a';
+    return itemInfo(recipe.output[0])?.color || '#d6ea9e';
+  }
   function renderCraft() {
     const bp = world.playState.backpack;
-    const categories = ['All', 'Basics', 'Smelting', 'Tools & Gear', 'Building & Kits'];
-    $('craft-tabs').replaceChildren(...categories.map(cat => {
+    const readyCount = craftableRecipes(bp).length;
+    const tabs = [['now', `✨ Can make now (${readyCount})`], ['All', 'All'], ['Basics', 'Basics'], ['Smelting', 'Smelting'], ['Tools & Gear', 'Tools & Gear'], ['Building & Kits', 'Building & Kits']];
+    $('craft-tabs').replaceChildren(...tabs.map(([key, label]) => {
       const btn = document.createElement('button');
-      btn.type = 'button'; btn.textContent = cat;
-      btn.setAttribute('aria-pressed', String(cat === craftCategory));
-      btn.addEventListener('click', () => { craftCategory = cat; renderCraft(); });
+      btn.type = 'button'; btn.textContent = label;
+      btn.setAttribute('aria-pressed', String(key === craftCategory));
+      btn.addEventListener('click', () => { craftCategory = key; renderCraft(); });
       return btn;
     }));
-    const visible = RECIPES.filter(r => craftCategory === 'All' || r.category === craftCategory);
+    $('craft-summary').textContent = readyCount
+      ? `You can make ${readyCount} thing${readyCount === 1 ? '' : 's'} right now! Tap a green Craft button.`
+      : 'Nothing is ready yet. Gather the materials shown in orange (the hints tell you where), then come back!';
+    let visible = craftCategory === 'now' ? RECIPES.filter(r => canCraft(bp, r.id, 1)) : RECIPES.filter(r => craftCategory === 'All' || r.category === craftCategory);
+    visible = [...visible].sort((a, b) => Number(canCraft(bp, b.id, 1)) - Number(canCraft(bp, a.id, 1)));
+    if (!visible.length) {
+      const empty = document.createElement('div');
+      empty.className = 'craft-card';
+      empty.innerHTML = '<p class="craft-desc">Nothing to craft here yet. Look at the <b>All</b> tab to see what each recipe needs.</p>';
+      const all = document.createElement('button');
+      all.type = 'button'; all.textContent = 'Show all recipes';
+      all.addEventListener('click', () => { craftCategory = 'All'; renderCraft(); });
+      empty.append(all);
+      $('craft-list').replaceChildren(empty);
+      return;
+    }
     $('craft-list').replaceChildren(...visible.map(recipe => {
       const ready = canCraft(bp, recipe.id, 1);
       const owned = isGearOwned(bp, recipe);
       const card = document.createElement('div');
       card.className = `craft-card${ready ? ' craft-ready' : ''}`;
       const outLabel = recipe.gear ? 'Upgrade' : `×${recipe.output[1]}`;
-      card.innerHTML = `<div class="craft-head"><strong>${recipe.name}</strong><span>${owned ? '✓ Owned' : outLabel}</span></div><p class="craft-desc">${recipe.description}</p>`;
+      card.innerHTML = `<div class="craft-head"><span class="craft-icon" style="background:${recipeIcon(recipe)}"></span><strong>${recipe.name}</strong><span>${owned ? '✓ Owned' : outLabel}</span></div><p class="craft-desc">${recipe.description}</p>`;
       const ingRow = document.createElement('div');
       ingRow.className = 'craft-ingredients';
       for (const [key, need] of recipe.inputs) {
         const have = getItemCount(bp, key), info = itemInfo(key);
         const pill = document.createElement('span');
         pill.className = `craft-ing ${have >= need ? 'ok' : 'missing'}`;
-        pill.textContent = `${info?.name || key} ${have}/${need}`;
+        pill.innerHTML = `<i class="bp-swatch mini" style="background:${info?.color || '#888'}"></i>${info?.name || key} ${have}/${need}`;
         ingRow.append(pill);
+      }
+      card.append(ingRow);
+      if (!ready && !owned) {
+        for (const miss of missingIngredients(bp, recipe, 1)) {
+          const hint = document.createElement('p');
+          hint.className = 'craft-hint';
+          hint.textContent = `Need ${miss.short} more ${itemInfo(miss.key)?.name || miss.key}${miss.hint ? ` — ${miss.hint}` : ''}`;
+          card.append(hint);
+        }
       }
       const actions = document.createElement('div');
       actions.className = 'craft-actions';
       const craftOne = document.createElement('button');
-      craftOne.type = 'button'; craftOne.textContent = owned ? 'Equipped' : 'Craft';
+      craftOne.type = 'button';
+      craftOne.textContent = owned ? '✓ Equipped' : ready ? 'Craft!' : 'Need more';
       craftOne.disabled = !ready;
-      craftOne.addEventListener('click', () => {
-        const res = craftRecipe(bp, recipe.id, 1);
-        $('craft-message').textContent = res.error || `Crafted ${res.crafted}${res.count > 1 ? ` ×${res.count}` : ''}!`;
-        if (!res.error) { audio.play('craft'); syncBackpackUI(); markDirty(); save(); }
+      const celebrate = res => {
+        $('craft-message').textContent = res.error || `🎉 You made ${res.crafted}${res.count > 1 ? ` ×${res.count}` : ''}! It is in your Backpack.`;
+        if (!res.error) {
+          audio.play('craft'); syncBackpackUI(); markDirty(); save();
+          particles.burst([Math.floor(player.x), Math.floor(player.y + 1), Math.floor(player.z)], recipeIcon(recipe), 14);
+          gameEvents.emit('craft');
+        }
         renderCraft();
-      });
+      };
+      craftOne.addEventListener('click', () => celebrate(craftRecipe(bp, recipe.id, 1)));
       actions.append(craftOne);
       if (!recipe.gear) {
         const craftFive = document.createElement('button');
         craftFive.type = 'button'; craftFive.textContent = 'Craft ×5';
         craftFive.disabled = !canCraft(bp, recipe.id, 5);
-        craftFive.addEventListener('click', () => {
-          const res = craftRecipe(bp, recipe.id, 5);
-          $('craft-message').textContent = res.error || `Crafted ${res.crafted} ×${res.count}!`;
-          if (!res.error) { audio.play('craft'); syncBackpackUI(); markDirty(); save(); }
-          renderCraft();
-        });
+        craftFive.addEventListener('click', () => celebrate(craftRecipe(bp, recipe.id, 5)));
         actions.append(craftFive);
       }
-      card.append(ingRow, actions);
+      card.append(actions);
       return card;
     }));
   }
   function openBackpack(options) { openUtilityDialog('backpack-dialog', () => { renderBackpack(); $('backpack-message').textContent = ''; }, options); }
-  function openCraft(options) { openUtilityDialog('craft-dialog', () => { renderCraft(); $('craft-message').textContent = ''; }, options); }
+  function openCraft(options) {
+    openUtilityDialog('craft-dialog', () => {
+      const bp = world.playState.backpack;
+      const granted = grantStarterKit(bp);
+      if (granted.length) { syncBackpackUI(); markDirty(); }
+      craftCategory = craftableRecipes(bp).length ? 'now' : 'All';
+      renderCraft();
+      $('craft-message').textContent = granted.length
+        ? `🎁 A starter bundle was added to your Backpack: ${granted.map(g => `${g.name} ×${g.count}`).join(', ')}.` : '';
+    }, options);
+  }
   $('backpack-toggle').addEventListener('click', () => openBackpack());
   $('craft-toggle').addEventListener('click', () => openCraft());
   $('backpack-to-craft').addEventListener('click', () => {
@@ -1127,6 +1464,9 @@ async function start() {
   }
   updateFlightUI(); updateStickerButton();
   $('flight-toggle').addEventListener('click', toggleFlight);
+  $('view-toggle').addEventListener('click', toggleView);
+  $('photo-toggle').addEventListener('click', takePhoto);
+  $('outfit-toggle').addEventListener('click', nextOutfit);
   $('use-door').addEventListener('click', useDoor);
   $('undo').addEventListener('click', () => restoreEdit());
   $('redo').addEventListener('click', () => restoreEdit(true));
@@ -1134,6 +1474,7 @@ async function start() {
   addEventListener('keydown', event => {
     if (inventory.isOpen()) return;
     if (event.code === 'Escape' && playing) { pause(); return; }
+    if (event.code === 'F2') { event.preventDefault(); if (!event.repeat) takePhoto(); return; }
     if (!playing) return;
     if (event.code === 'KeyG') { event.preventDefault(); if (!event.repeat) $('blueprint-toggle').click(); return; }
     if (blueprintActive && ['KeyC', 'KeyR', 'KeyV', 'KeyX'].includes(event.code)) {
@@ -1146,7 +1487,7 @@ async function start() {
       if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
       return;
     }
-    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH', 'KeyQ', 'KeyI', 'KeyC'].includes(event.code)) {
+    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH', 'KeyQ', 'KeyI', 'KeyC', 'KeyM', 'KeyV'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
         if (event.code === 'KeyB') inventory.open();
@@ -1158,6 +1499,8 @@ async function start() {
         if (event.code === 'KeyQ') openStickers();
         if (event.code === 'KeyI') openBackpack();
         if (event.code === 'KeyC') openCraft();
+        if (event.code === 'KeyM') openMap();
+        if (event.code === 'KeyV') toggleView();
       }
       return;
     }
@@ -1312,15 +1655,36 @@ async function start() {
       rebuildCells(result.cells);
       particles.burst(hit.cell, BLOCKS[minedId]?.color || '#98a3a2', 16);
       audio.play('mine', materialForBlock(minedId));
-      const collected = collectMinedBlock(world.playState.backpack, minedId);
-      if (collected.length) {
-        syncBackpackUI();
-        if (collected.some(item => item.key.startsWith('i:') || item.count > 1)) {
-          toast(`Collected ${collected.map(i => `${i.name} ×${i.count}`).join(' + ')}`);
-        }
-      }
+      const evicted = drops.spawn(hit.cell, minedId, BLOCKS[minedId]?.color || '#98a3a2');
+      if (evicted) collectDropIds([evicted], true);
       gameEvents.emit('mine');
       if (machine) toast('Machine removed. Its cargo, storage and progress were cleared; block Undo does not restore production.');
+    }
+  }
+  const lookDirection = new THREE.Vector3();
+  const lookEye = new THREE.Vector3();
+  function butterflyInReach() {
+    if (drivingId || ridingId) return null;
+    lookDirection.set(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
+    lookEye.set(player.x, player.y + 1.58, player.z);
+    return butterflies.catchable(lookEye, lookDirection);
+  }
+  function catchButterfly(found) {
+    if (!butterflies.catchButterfly(found.index)) return;
+    const bp = world.playState.backpack;
+    const key = BUTTERFLY_ITEM_KEYS[found.colorIndex];
+    const hadAll = BUTTERFLY_ITEM_KEYS.every(item => getItemCount(bp, item) > 0);
+    addBackpackItem(bp, key, 1);
+    syncBackpackUI(); markDirty(); save();
+    heldTool.swing();
+    audio.play('pickup');
+    particles.burst(found.position.map(Math.floor), `#${BUTTERFLY_COLORS[found.colorIndex].toString(16).padStart(6, '0')}`, 12);
+    const colors = BUTTERFLY_ITEM_KEYS.filter(item => getItemCount(bp, item) > 0).length;
+    if (!hadAll && colors === BUTTERFLY_ITEM_KEYS.length) {
+      audio.play('cheer');
+      toast('🦋 You caught every color of butterfly! Amazing butterfly collector!');
+    } else {
+      toast(`Caught a ${itemInfo(key).name}! 🦋 ${colors} of ${BUTTERFLY_ITEM_KEYS.length} colors in your collection.`);
     }
   }
   function useDoor() {
@@ -1328,6 +1692,21 @@ async function start() {
     if (blueprintActive) { selectBlueprintCorner(); return; }
     if (drivingId) { exitRover(); return; }
     if (ridingId) { dismountHorse(); return; }
+    if (fishing.active) {
+      const { caught } = fishing.reel();
+      heldTool.swing();
+      if (caught) {
+        addBackpackItem(world.playState.backpack, caught, 1);
+        syncBackpackUI(); markDirty(); save();
+        audio.play('cheer');
+        particles.burst(fishing.position.map(Math.floor), itemInfo(caught)?.color || '#79c5c6', 12);
+        toast(`Reeled in ${itemInfo(caught)?.name || caught}! Added to your Backpack.`);
+      } else {
+        audio.play('splash', 'water');
+        toast('Reeled in the fishing line.');
+      }
+      return;
+    }
     const hit = findTarget();
     const definition = hit && BLOCKS[world.get(...hit.cell)];
     if (definition?.furniture === 'workbench' || definition?.furniture === 'oven') {
@@ -1336,17 +1715,19 @@ async function start() {
     }
     if (definition?.furniture === 'bed') {
       world.playState.time = 960; // Peaceful sunrise
+      setHome(world.playState, hit.cell);
       syncTimePicker(); markDirty(); save();
       audio.play('friend');
-      toast('Rested peacefully until morning sunrise!');
+      toast('Good morning! Your bed is now your home. Tap 🏠 Home any time to come back.');
       return;
     }
-    if (definition?.furniture === 'crate') {
+    if (hit && isWaystoneBlock(world.get(...hit.cell))) {
+      waystoneCell = [...hit.cell];
+      openUtilityDialog('waystone-dialog', () => { renderWaystones(); $('waystone-message').textContent = ''; });
+      return;
+    }
+    if (definition?.furniture === 'crate' && !world.isEdited(...hit.cell) && !searchedCrates.has(hit.cell.join(','))) {
       const crateKey = hit.cell.join(',');
-      if (searchedCrates.has(crateKey)) {
-        toast('This supply crate is already empty. Mine it to pack it into your backpack!');
-        return;
-      }
       searchedCrates.add(crateKey);
       const bp = world.playState.backpack;
       const hashSeed = Math.abs(hit.cell[0] * 31 + hit.cell[1] * 17 + hit.cell[2] * 13);
@@ -1361,7 +1742,12 @@ async function start() {
         if (addBackpackItem(bp, k, n) > 0) found.push(`${itemInfo(k).name} ×${n}`);
       }
       heldTool.swing(); syncBackpackUI(); markDirty(); save(); audio.play('pickup');
-      toast(`Found supplies in crate: ${found.join(' + ')}!`);
+      toast(`Found supplies in crate: ${found.join(' + ')}! Press E again to use as a storage chest.`);
+      return;
+    }
+    if (hit && isChestBlock(world.get(...hit.cell))) {
+      chestCell = [...hit.cell];
+      openUtilityDialog('chest-dialog', () => { renderChest(); $('chest-message').textContent = ''; });
       return;
     }
     if (definition?.blast) {
@@ -1407,6 +1793,27 @@ async function start() {
     }
     const gate = hit && gateInfo(world.get(...hit.cell));
     if (!definition?.door && !gate) {
+      const villager = villagers.getNearby(player);
+      if (villager) {
+        activeVillager = villager;
+        openUtilityDialog('trade-dialog', () => { renderTrade(); $('trade-message').textContent = ''; });
+        return;
+      }
+      const butterfly = butterflyInReach();
+      if (butterfly) { catchButterfly(butterfly); return; }
+      if (hit && isWater(world.get(...hit.cell))) {
+        const bp = world.playState.backpack;
+        if (bp.mode === 'adventure' && !bp.fishingRod) {
+          toast('Craft a Fishing Rod at the Crafting Bench (3 Sticks + 1 Copper Ingot) to fish in Adventure mode!');
+          return;
+        }
+        fishing.cast(hit.cell);
+        heldTool.swing();
+        audio.play('splash', 'water');
+        particles.burst(hit.cell, '#b9ecfa', 8);
+        toast('Cast fishing line! Wait for the bobber to dip and splash, then press E to reel in.');
+        return;
+      }
       if (animals.readyProduce(player)) { collectProduce(); return; }
       const horse = animals.nearbyHorse(player);
       if (horse) { mountHorse(horse); return; }
@@ -1561,11 +1968,15 @@ async function start() {
     });
   }
   function adoptWorld(record, restored) {
+    fishing.cancel();
+    sweepDrops();
+    drops.dispose();
     vehicles.dispose();
     factories.dispose();
     farming.dispose();
     blastEffect.reset(); blastSoundPending = false;
     world = restored.world; player = restored.player; builder = restored.builder;
+    drops = createBlockDrops(scene, world);
     vehicles = createVehicles(scene, world, world.playState.vehicles);
     drivingId = world.playState.drivingId ?? null;
     ridingId = world.playState.ridingId ?? null;
@@ -1580,6 +1991,7 @@ async function start() {
     history = new EditHistory(world, 100, (...args) => vehicles.blocksCell(...args)); updateHistoryUI();
     blueprintCorners = []; blueprintActive = false; $('blueprint-panel').hidden = true;
     syncTimePicker();
+    $('weather-mode').value = world.playState.weather.mode;
     searchedCrates.clear();
     syncBackpackUI();
     renderHotbar(); inventory.select(selected); updateFlightUI(); updateStickerButton();
@@ -1712,12 +2124,35 @@ async function start() {
       if (grounded && !wasGrounded && fallSpeed < -3.2) {
         const below = world.get(Math.floor(player.x), Math.floor(player.y - 0.1), Math.floor(player.z));
         audio.play('land', materialForBlock(below));
+        particles.burst([Math.floor(player.x), Math.floor(player.y), Math.floor(player.z)], BLOCKS[below]?.color || '#98a3a2', 4);
       }
       velocity = 0;
     } else grounded = false;
     if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
   }
-  let last = performance.now(), accumulator = 0, hudTick = 0;
+  let last = performance.now(), accumulator = 0, hudTick = 0, headBob = 0;
+  let thirdPersonHidden = false;
+  let waterProbe = { x: NaN, z: NaN, near: false, at: 0 };
+  // Is there water within a few blocks? Checked a couple of times a second, not every frame.
+  function isNearWater(position) {
+    const now = performance.now();
+    if (now - waterProbe.at < 500 && Math.hypot(position.x - waterProbe.x, position.z - waterProbe.z) < 1) return waterProbe.near;
+    let near = false;
+    for (let dx = -5; dx <= 5 && !near; dx += 2) for (let dz = -5; dz <= 5 && !near; dz += 2) for (let dy = -2; dy <= 1; dy++) {
+      if (isWater(world.get(Math.floor(position.x) + dx, Math.floor(position.y) + dy, Math.floor(position.z) + dz))) { near = true; break; }
+    }
+    waterProbe = { x: position.x, z: position.z, near, at: now };
+    return near;
+  }
+  // Top solid block of a column near the player, for creatures that hover above the ground.
+  function surfaceHeight(x, z) {
+    const bx = Math.floor(x), bz = Math.floor(z);
+    for (let y = Math.min((world.height ?? HEIGHT) - 1, Math.floor(player.y) + 8); y >= 0; y--) {
+      const id = world.get(bx, y, bz);
+      if (id && isFullBlock(id)) return y + 1;
+    }
+    return player.y;
+  }
   const previousPosition = new THREE.Vector2(player.x, player.z);
   function frame(now) {
     requestAnimationFrame(frame);
@@ -1739,13 +2174,26 @@ async function start() {
       if (world.endless && Math.hypot(player.x - creatureAnchor.x, player.z - creatureAnchor.z) > 40) resetCreatures();
       creatures.update(dt, creatureTime, player);
       animals.update(dt, creatureTime, player);
+      villagers.update(dt, creatureTime, player);
+      const walkSpeed = dt > 0 ? Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) / dt : 0;
       const moving = Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) > 0.001;
       const underBlock = world.get(Math.floor(player.x), Math.floor(player.y - 0.1), Math.floor(player.z));
       const inWaterFeet = inWater(world, player);
       audio.step(dt, moving, (grounded || inWaterFeet) && !builder.flying, inWaterFeet ? 'water' : materialForBlock(underBlock));
       if (creatures.getNearby(player) && Math.floor(creatureTime / 12) !== Math.floor((creatureTime - dt) / 12)) audio.play('call');
       heldTool.update(dt, moving);
-      camera.position.set(player.x, player.y + 1.58, player.z);
+      const bobActive = moving && grounded && !builder.flying && !drivingId && !ridingId && !inWaterFeet;
+      headBob = bobActive ? headBob + dt * 9.5 : 0;
+      const bobY = bobActive ? Math.sin(headBob * 2) * 0.032 : 0;
+      camera.position.set(player.x, player.y + 1.58 + bobY, player.z);
+      const fishEvent = fishing.update(dt, player);
+      if (fishEvent.event === 'bite') {
+        audio.play('splash', 'water');
+        particles.burst(fishing.position.map(Math.floor), '#b9ecfa', 10);
+        toast('Splash! A fish is biting — tap E or Reel in catch!');
+      } else if (fishEvent.event === 'too-far') {
+        toast('Walked too far from the bobber; line reeled in.');
+      }
       const followed = drivingId ? vehicles.get(drivingId) : ridingId ? animals.get(ridingId) : null;
       if (followed) {
         const car = followed, lift = ridingId ? 1.9 : 1.1, focus = new THREE.Vector3(car.x, car.y + lift, car.z);
@@ -1756,8 +2204,27 @@ async function start() {
         const safeDistance = wall ? Math.max(0.25, wall.distance - 0.2) : distance;
         camera.position.copy(focus).addScaledVector(direction, safeDistance);
         camera.lookAt(focus);
-      } else camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
-      torchLighting.update(camera.position);
+      } else {
+        camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+        if (thirdPerson) {
+          const eye = [player.x, player.y + 1.58, player.z];
+          const back = [Math.sin(player.yaw) * Math.cos(player.pitch), -Math.sin(player.pitch), Math.cos(player.yaw) * Math.cos(player.pitch)];
+          const wall = raycast(world, eye, back, 4.2);
+          const view = thirdPersonCamera(eye, player.pitch, player.yaw, wall ? wall.distance : null);
+          camera.position.set(...view.position);
+          thirdPersonHidden = view.hideAvatar;
+        }
+      }
+      const showAvatar = thirdPerson && !followed && !thirdPersonHidden;
+      avatar.setVisible(showAvatar);
+      if (showAvatar) avatar.update(dt, player, { speed: walkSpeed, grounded, flying: builder.flying, swimming: inWaterFeet });
+      const sprinting = !builder.flying && !drivingId && !ridingId && moving && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+      const desiredFov = sprinting ? 75 : 70;
+      if (Math.abs(camera.fov - desiredFov) > 0.05) {
+        camera.fov = THREE.MathUtils.damp(camera.fov, desiredFov, 10, dt);
+        camera.updateProjectionMatrix();
+      }
+      torchLighting.update(camera.position, creatureTime);
       signLabels.update(camera.position);
       tutorial.refresh();
       $('underwater').hidden = !eyeInWater(world, camera.position.x, camera.position.y, camera.position.z);
@@ -1798,18 +2265,26 @@ async function start() {
         const stand = targetDef?.farmStand;
         const bench = targetDef?.furniture === 'workbench' || targetDef?.furniture === 'oven';
         const bed = targetDef?.furniture === 'bed';
-        const crate = targetDef?.furniture === 'crate';
+        const waystone = target && isWaystoneBlock(targetId);
+        const unsearchedCrate = target && targetDef?.furniture === 'crate' && !world.isEdited(...target.cell) && !searchedCrates.has(target.cell.join(','));
+        const chest = target && !unsearchedCrate && isChestBlock(targetId);
+        const crate = unsearchedCrate;
+        const villager = !drivingId && !ridingId && !door && !gate && villagers.getNearby(player);
+        const butterfly = !door && !gate && !villager && butterflyInReach();
+        const fishWater = !drivingId && !ridingId && !fishing.active && target && isWater(targetId);
+        const fishingState = fishing.active ? (fishing.biting ? 'biting' : 'casting') : null;
         const produce = !drivingId && !ridingId && !door && !gate && animals.readyProduce(player);
         const horse = !drivingId && !ridingId && animals.nearbyHorse(player);
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
         if (farmAnimal) gameEvents.emit('near-animal');
-        const action = contextAction({ drivingId, ridingId, blast, bench, bed, crate, stand, trough, crop, machine, sign, gate, door,
+        const action = contextAction({ drivingId, ridingId, fishingState, blast, bench, bed, waystone, chest, crate, stand, trough, crop, machine, sign, gate, door, villager, butterfly, fishWater,
           produce: produce && PRODUCE[produce.produce].name, horse, car: car && { boat: Boolean(VEHICLE_TYPES[car.type].boat) }, farmAnimal });
         $('use-door').hidden = !action;
         if (action) $('use-door').textContent = action;
         const nearby = creatures.getNearby(player);
-        $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}`
+        $('creature-label').textContent = villager ? `${villager.name} (${villager.title}, ${villager.village}) · Press E to trade`
+          : nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}`
           : farmAnimal ? `${farmAnimal.name}${farmAnimal.isPet ? ` (${farmAnimal.species}, ${farmAnimal.mode})` : ''} · ${farmAnimal.trait}` : '';
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
         $('animals-toggle').textContent = `Animals (${animals.snapshot().length}/${PET_LIMIT})`;
@@ -1859,6 +2334,8 @@ async function start() {
       }
     } else {
       accumulator = 0; selection.visible = false; blueprintPreview.visible = false; $('underwater').hidden = true;
+      avatar.setVisible(thirdPerson || !started);
+      if (avatar.group.visible) avatar.update(dt, player, { speed: 0, grounded: true });
       tutorial.refresh();
       if (!started && !world.endless) {
         camera.position.set(49 + Math.sin(now * 0.000035) * 3, 26, 51);
@@ -1868,26 +2345,51 @@ async function start() {
         camera.lookAt(player.x, player.y, player.z);
       }
     }
+    const picked = playing ? drops.update(dt, player) : [];
+    if (picked.length) collectDropIds(picked);
     const underground = world.endless && player.y + 2 < terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).height;
     const underwater = eyeInWater(world, camera.position.x, camera.position.y, camera.position.z);
     const day = atmosphere.update(world.playState.time, player, underground, underwater);
+    const currentBiome = world.endless ? terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).biome : 'Meadow';
+    const wState = playing ? weather.update(dt, world.playState.weather, player, currentBiome, underground, underwater) : { kind: 'clear', intensity: 0 };
+    if (wState.intensity > 0) {
+      daylight.intensity *= (1 - wState.intensity * 0.22);
+      sun.intensity *= (1 - wState.intensity * 0.45);
+      if (wState.kind === 'rain' && farming.waterRain()) { farming.refresh(); markDirty(); }
+    }
+    sunBearing.set(sun.position.x - player.x, 0, sun.position.z - player.z);
+    rainbow.update(dt, player, sunBearing, { raining: wState.kind === 'rain' && wState.intensity > 0.05, phase: day.phase, hidden: !playing || underground || underwater });
+    audio.setRainAmbience(playing && wState.kind === 'rain' ? wState.intensity : 0);
+    const breeze = 0.3 + Math.sin(now * 0.00023) * 0.2 + Math.sin(now * 0.00061 + 1.3) * 0.1 + (builder.flying ? 0.16 : 0) + (currentBiome === 'Forest' ? 0.06 : 0) + wState.intensity * 0.35;
+    audio.setWindAmbience(playing && !underground && !underwater ? breeze : 0);
     if (scene.fog) {
-      scene.fog.near = underwater ? 2 : 62;
-      scene.fog.far = underwater ? 18 : 152;
+      scene.fog.near = underwater ? 2 : 62 - wState.intensity * 18;
+      scene.fog.far = underwater ? 18 : 152 - wState.intensity * 32;
     }
     lanternLight.position.set(player.x, player.y + 1.2, player.z);
     lanternLight.intensity = world.playState.backpack.lanternCharm && (underground || day.starsOpacity > 0.2) ? 6.5 : 0;
-    if (playing) audio.updateMusic(dt, { phase: day.phase, underground });
-    $('day-phase').textContent = day.phase;
+    if (playing) {
+      ambientLife.update(dt, player, { biome: currentBiome, starsOpacity: day.starsOpacity, underground, underwater });
+      butterflies.update(dt, player, { biome: currentBiome, daylight: day.starsOpacity < 0.1, raining: wState.kind === 'rain', hidden: underground || underwater, groundAt: surfaceHeight });
+      embers.update(dt, torchLighting.near(player, 14));
+      audio.updateMusic(dt, { phase: day.phase, underground });
+      audio.updateNatureAmbience(dt, { phase: day.phase, underground, raining: wState.kind === 'rain' });
+      audio.updateWaterAmbience(dt, !underwater && isNearWater(player));
+    }
+    $('day-phase').textContent = wState.kind !== 'clear' ? `${day.phase} · ${wState.kind}` : day.phase;
     $('day-phase').dataset.time = world.playState.time.toFixed(2);
     previousPosition.set(player.x, player.z);
+    wind.time.value = now / 1000;
+    updateWater(now / 1000, sun.intensity / 1.45, scene.fog?.color);
+    wind.strength.value += ((wState.kind === 'rain' ? 1.9 : 1) - wind.strength.value) * Math.min(1, dt * 0.6);
     renderer.render(scene, camera);
-    if (playing && !drivingId && !ridingId) {
+    if (playing && !drivingId && !ridingId && !thirdPerson) {
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(heldTool.scene, heldTool.camera);
       renderer.autoClear = true;
     }
+    if (photoRequested) { photoRequested = false; capturePhoto(); }
   }
   renderer.domElement.addEventListener('webglcontextlost', event => {
     event.preventDefault(); pause();

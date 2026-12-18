@@ -13,6 +13,7 @@ const sounds = {
   splash: [[190, 110, 0, 0.16, 0.03, 'sine']],
   craft: [[330, 440, 0, 0.14, 0.038, 'triangle'], [523.25, 659.25, 0.08, 0.22, 0.03, 'sine']],
   pickup: [[523.25, 659.25, 0, 0.11, 0.028, 'sine']],
+  shutter: [[1900, 1500, 0, 0.03, 0.012, 'sine']],
   fly: [[180, 240, 0, 0.12, 0.022, 'sine']],
 };
 
@@ -39,8 +40,8 @@ const MUSIC_PHRASES = [
  * After suspend(), call enable() on the next play gesture.
  */
 export function createGameAudio({ onError } = {}) {
-  let context, master, noiseBuffer, muted = true, paused = true, disposed = false, stride = 0, revision = 0;
-  let musicEnabled = true, musicCooldown = 3.5, phraseIndex = 0, chordIndex = 0;
+  let context, master, noiseBuffer, rainNodes = null, windNodes = null, waterCooldown = 2, muted = true, paused = true, disposed = false, stride = 0, revision = 0;
+  let musicEnabled = true, musicCooldown = 3.5, phraseIndex = 0, chordIndex = 0, natureCooldown = 6;
   const voices = new Set();
   const musicVoices = new Set();
   const lastPlayed = new Map();
@@ -75,7 +76,7 @@ export function createGameAudio({ onError } = {}) {
     noiseBuffer = buffer;
     return buffer;
   }
-  function triggerNoiseFoley({ filter = 1200, q = 1, duration = 0.09, gain = 0.12, filterType = 'bandpass', delay = 0 }) {
+  function triggerNoiseFoley({ filter = 1200, q = 1, duration = 0.09, gain = 0.12, filterType = 'bandpass', delay = 0, attack = 0.015 }) {
     if (!hasRichWebAudio()) return;
     try {
       const buffer = ensureNoiseBuffer();
@@ -90,7 +91,7 @@ export function createGameAudio({ onError } = {}) {
       biquad.Q.setValueAtTime(q, now);
       const env = context.createGain();
       env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(gain, now + Math.min(0.015, duration * 0.25));
+      env.gain.linearRampToValueAtTime(gain, now + Math.min(attack, duration * 0.4));
       env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       source.connect(biquad);
       biquad.connect(env);
@@ -139,9 +140,27 @@ export function createGameAudio({ onError } = {}) {
       musicVoices.add(voice);
     } catch { /* ignore */ }
   }
+  function stopWind() {
+    if (!windNodes) return;
+    try { windNodes.source.stop(); } catch {}
+    windNodes.source.disconnect();
+    windNodes.filter.disconnect();
+    windNodes.gain.disconnect();
+    windNodes = null;
+  }
+  function stopRain() {
+    if (!rainNodes) return;
+    try { rainNodes.source.stop(); } catch {}
+    rainNodes.source.disconnect();
+    rainNodes.filter.disconnect();
+    rainNodes.gain.disconnect();
+    rainNodes = null;
+  }
   function silence() {
     stride = 0;
     lastPlayed.clear();
+    stopRain();
+    stopWind();
     if (master) master.gain.setValueAtTime(0, context.currentTime);
     for (const voice of [...voices]) {
       voice.oscillator.stop();
@@ -183,6 +202,9 @@ export function createGameAudio({ onError } = {}) {
         triggerNoiseFoley({ filter: 260, q: 0.6, duration: 0.42, gain: 0.24, filterType: 'lowpass' });
       } else if (kind === 'craft') {
         triggerNoiseFoley({ filter: 1400, q: 1.8, duration: 0.07, gain: 0.1 });
+      } else if (kind === 'shutter') {
+        triggerNoiseFoley({ filter: 3400, q: 1.3, duration: 0.03, gain: 0.13 });
+        triggerNoiseFoley({ filter: 2300, q: 1.6, duration: 0.045, gain: 0.1, delay: 0.09 });
       }
     }
 
@@ -288,6 +310,130 @@ export function createGameAudio({ onError } = {}) {
         stride = Math.max(0, stride - 0.42) % 0.42;
         play('step', material);
       }
+    },
+    setRainAmbience(intensity) {
+      if (disposed || muted || paused || !hasRichWebAudio() || context?.state !== 'running') { stopRain(); return; }
+      const level = Math.max(0, Math.min(1, Number(intensity) || 0));
+      if (level < 0.03) { stopRain(); return; }
+      try {
+        if (!rainNodes) {
+          const buffer = ensureNoiseBuffer();
+          if (!buffer) return;
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+          const filter = context.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(760, context.currentTime);
+          const gain = context.createGain();
+          gain.gain.setValueAtTime(0.0001, context.currentTime);
+          source.connect(filter);
+          filter.connect(gain);
+          gain.connect(master);
+          source.start();
+          rainNodes = { source, filter, gain };
+        }
+        rainNodes.gain.gain.setValueAtTime(level * 0.085, context.currentTime);
+      } catch { stopRain(); }
+    },
+    /** A soft, breathing breeze: level 0..1 swells and ebbs smoothly (0 stops it). */
+    setWindAmbience(level) {
+      const strength = Math.max(0, Math.min(1, Number(level) || 0));
+      if (disposed || muted || paused || !hasRichWebAudio() || context?.state !== 'running' || strength < 0.02) { stopWind(); return; }
+      try {
+        if (!windNodes) {
+          const buffer = ensureNoiseBuffer();
+          if (!buffer) return;
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+          const filter = context.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(420, context.currentTime);
+          filter.Q.setValueAtTime(0.45, context.currentTime);
+          const gain = context.createGain();
+          gain.gain.setValueAtTime(0.0001, context.currentTime);
+          source.connect(filter);
+          filter.connect(gain);
+          gain.connect(master);
+          source.start();
+          windNodes = { source, filter, gain };
+        }
+        windNodes.filter.frequency.setTargetAtTime(300 + strength * 380, context.currentTime, 0.7);
+        windNodes.gain.gain.setTargetAtTime(strength * 0.05, context.currentTime, 0.8);
+      } catch { stopWind(); }
+    },
+    /** Gentle lapping and little bubbles while the player stands near water. */
+    updateWaterAmbience(dt, near = false) {
+      if (disposed || muted || paused || !near || !hasRichWebAudio() || context?.state !== 'running') return;
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      waterCooldown -= Math.min(dt, 0.5);
+      if (waterCooldown > 0) return;
+      triggerNoiseFoley({ filter: 520, q: 0.7, duration: 0.95, gain: 0.05, filterType: 'lowpass', attack: 0.3 });
+      triggerNoiseFoley({ filter: 1350, q: 1.2, duration: 0.26, gain: 0.028, delay: 0.32, attack: 0.05 });
+      waterCooldown = 2.4 + Math.random() * 2.2;
+    },
+    updateNatureAmbience(dt, { phase = 'day', underground = false, raining = false } = {}) {
+      if (disposed || muted || paused || (raining && !underground) || !hasRichWebAudio() || context?.state !== 'running') return;
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      natureCooldown -= Math.min(dt, 0.5);
+      if (natureCooldown > 0) return;
+      try {
+        const now = context.currentTime;
+        if (underground) {
+          // A cave drip: a bright droplet that falls in pitch, then a faint lower echo.
+          const pitch = 1150 + Math.random() * 700;
+          for (let i = 0; i < 2; i++) {
+            const osc = context.createOscillator(), env = context.createGain();
+            const start = now + i * 0.14, level = i ? 0.006 : 0.02, tone = pitch * (i ? 0.82 : 1);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(tone * 1.5, start);
+            osc.frequency.exponentialRampToValueAtTime(tone, start + 0.05);
+            env.gain.setValueAtTime(0.0001, start);
+            env.gain.linearRampToValueAtTime(level, start + 0.005);
+            env.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+            osc.connect(env); env.connect(master);
+            osc.onended = () => { osc.disconnect(); env.disconnect(); };
+            osc.start(start); osc.stop(start + 0.24);
+          }
+          natureCooldown = 2.5 + Math.random() * 6;
+          return;
+        }
+        if (phase === 'night') {
+          // Gentle distant evening cricket chirp (two brief warm pulses)
+          for (let i = 0; i < 2; i++) {
+            const osc = context.createOscillator(), env = context.createGain(), filter = context.createBiquadFilter();
+            const start = now + i * 0.14;
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(3450 + Math.random() * 180, start);
+            filter.type = 'bandpass'; filter.frequency.setValueAtTime(3500, start); filter.Q.setValueAtTime(4, start);
+            env.gain.setValueAtTime(0.0001, start);
+            env.gain.linearRampToValueAtTime(0.007, start + 0.02);
+            env.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
+            osc.connect(filter); filter.connect(env); env.connect(master);
+            osc.onended = () => { osc.disconnect(); filter.disconnect(); env.disconnect(); };
+            osc.start(start); osc.stop(start + 0.1);
+          }
+          natureCooldown = 5 + Math.random() * 7;
+        } else {
+          // Soft distant woodland birdsong two-note glissando
+          const base = 1750 + Math.random() * 650;
+          for (let i = 0; i < 2; i++) {
+            const osc = context.createOscillator(), env = context.createGain();
+            const start = now + i * 0.15;
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(base * (i ? 1.18 : 1), start);
+            osc.frequency.exponentialRampToValueAtTime(base * (i ? 1.38 : 1.24), start + 0.11);
+            env.gain.setValueAtTime(0.0001, start);
+            env.gain.linearRampToValueAtTime(0.011, start + 0.025);
+            env.gain.exponentialRampToValueAtTime(0.0001, start + 0.13);
+            osc.connect(env); env.connect(master);
+            osc.onended = () => { osc.disconnect(); env.disconnect(); };
+            osc.start(start); osc.stop(start + 0.14);
+          }
+          natureCooldown = 8 + Math.random() * 10;
+        }
+      } catch { /* ignore */ }
     },
     updateMusic(dt, { phase = 'day', underground = false } = {}) {
       if (disposed || muted || paused || !musicEnabled || !hasRichWebAudio() || context?.state !== 'running') return;

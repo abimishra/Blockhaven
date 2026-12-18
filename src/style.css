@@ -152,4 +152,22 @@ body.tutorial-on #toast{top:auto;bottom:calc(50% + 70px)}
 .craft-ing.missing{border-color:#e89b8066;color:#f6c4b0}
 .craft-actions{display:flex;gap:8px}
 .craft-actions button{min-height:38px;padding:6px 12px;margin-top:2px;font-size:12px}
+.craft-icon{display:inline-block;flex:none;width:26px;height:26px;border-radius:6px;border:1px solid #ffffff55;box-shadow:inset -5px -5px #0003,inset 3px 3px #fff4}
+.craft-head{justify-content:flex-start}.craft-head strong{flex:1}
+.bp-swatch.mini{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;box-shadow:none}
+.craft-hint{margin:0;font-size:11px;color:#f6c48f}
+.craft-card.craft-ready{box-shadow:0 0 0 2px #7fd05a66}
+.craft-card.craft-ready .craft-actions button:first-child{background:#6fbf4b;color:#10260c;font-weight:800;font-size:14px;min-height:44px;border-color:#b6e79d}
 .dialog-actions{display:flex;gap:10px;margin-top:10px}.dialog-actions button{flex:1}
+.map-wrap{display:flex;justify-content:center;margin:10px 0}
+#explorer-map{width:min(100%,320px);height:auto;border-radius:12px;border:2px solid #d5e5bb66;image-rendering:pixelated;box-shadow:0 6px 20px #0004}
+.map-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;align-items:center}
+.map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle;margin-right:4px}
+.map-landmarks{list-style:none;padding:0;margin:8px 0;font-size:12px;max-height:130px;overflow-y:auto}
+.map-landmarks li{padding:4px 0;border-top:1px solid #ffffff1c;display:flex;justify-content:space-between;gap:8px;align-items:center}
+#waystone-list button{min-height:36px;padding:4px 12px;margin-top:0;font-size:12px}
+.slot-count{position:absolute;top:3px;right:4px;font-size:8px;font-weight:800;color:#d6ea9e;background:#132a23cc;padding:1px 3px;border-radius:4px}
+.home-button{background:#d9a441!important;color:#2b2210;font-weight:800;border-color:#f3d38a!important}
+.home-button:hover{background:#e8b954!important}
+
+#photo-flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40}#photo-flash.on{opacity:.88}#photo-flash.fade{transition:opacity .55s ease-out}

@@ -17,15 +17,16 @@
     <div id="hud" hidden>
       <header class="topbar">
         <div class="brand"><span class="brand-cube">&#9638;</span> BLOCKHAVEN <span id="mode-badge" class="creative-tag">CREATIVE</span></div>
-        <div class="top-actions"><span id="save-status">Saved on this device</span><button id="undo" aria-label="Undo last build" disabled>Undo</button><button id="redo" aria-label="Redo last build" disabled>Redo</button><button id="learn-toggle" aria-label="Lessons">?</button><button id="pause" aria-label="Pause and open menu">II</button></div>
+        <div class="top-actions"><span id="save-status">Saved on this device</span><button id="undo" aria-label="Undo last build" disabled>Undo</button><button id="redo" aria-label="Redo last build" disabled>Redo</button><button id="photo-toggle" aria-label="Take a photo (F2)">📸</button><button id="learn-toggle" aria-label="Lessons">?</button><button id="pause" aria-label="Pause and open menu">II</button></div>
       </header>
       <div id="underwater" aria-hidden="true" hidden></div>
+      <div id="photo-flash" aria-hidden="true"></div>
       <div id="crosshair" aria-hidden="true"><i></i><b></b></div>
       <div id="target-label"></div>
       <button id="use-door" hidden>Open door</button>
       <div class="world-tag"><span class="live-dot"></span> <span id="world-name">THE WILDS</span><small id="coordinates"></small><small id="biome-name"></small><small id="day-phase"></small><small id="compass-hud"></small></div>
       <div id="creature-label" role="status"></div>
-      <div class="utility-bar"><button id="backpack-toggle">Backpack (0)</button><button id="craft-toggle">Craft (C)</button><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Vehicles</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints (G)</button><button id="farm-toggle">Farming</button><button id="animals-toggle">Animals (0/6)</button><button id="stickers-toggle">Stickers (0/21)</button></div>
+      <div class="utility-bar"><button id="home-toggle" class="home-button">🏠 Home</button><button id="backpack-toggle">Backpack (0)</button><button id="craft-toggle">Craft (C)</button><button id="map-toggle">Map (M)</button><button id="friends-toggle">Friends (0/3)</button><button id="journal-toggle">Journal (0)</button><button id="garage-toggle">Vehicles</button><button id="factory-toggle">Factories</button><button id="blueprint-toggle">Blueprints (G)</button><button id="farm-toggle">Farming</button><button id="animals-toggle">Animals (0/6)</button><button id="stickers-toggle">Stickers (0/21)</button></div>
       <section id="blueprint-panel" hidden aria-label="Blueprint tools">
         <p>Maximum 4096 selected cells / 32 per side. Clipboard is session-local, never the system clipboard. G toggles this safe selection mode; mine/build cannot change blocks while selecting.</p>
         <p id="blueprint-status" role="status">Aim at two block corners, then copy and aim at a clear paste origin.</p>
@@ -39,9 +40,9 @@
         <div><button id="mine">−<small>MINE</small></button><button id="place">+<small>BUILD</small></button></div>
       </div>
       <footer class="bottom-bar">
-        <div class="builder-toolbar"><button id="inventory-toggle">▦ Blocks</button><span id="active-block">Grass</span><button id="flight-toggle" aria-pressed="false">Fly: off</button></div>
+        <div class="builder-toolbar"><button id="inventory-toggle">▦ Blocks</button><span id="active-block">Grass</span><button id="flight-toggle" aria-pressed="false">Fly: off</button><button id="view-toggle" aria-pressed="false" aria-label="Switch between first-person and third-person view">View: 1st</button><button id="outfit-toggle" aria-label="Change your outfit" hidden>👕 Outfit</button></div>
         <div id="hotbar" role="toolbar" aria-label="Building blocks"></div>
-        <div class="desktop-hint">WASD <span>move / drive / swim</span> &nbsp; B <span>blocks</span> &nbsp; I <span>backpack</span> &nbsp; C <span>craft</span> &nbsp; F <span>fly</span> &nbsp; E <span>use / bench / bed</span> &nbsp; H <span>animals</span> &nbsp; Q <span>stickers</span></div>
+        <div class="desktop-hint">WASD <span>move / drive / swim</span> &nbsp; B <span>blocks</span> &nbsp; I <span>backpack</span> &nbsp; C <span>craft</span> &nbsp; M <span>map</span> &nbsp; F <span>fly</span> &nbsp; V <span>view</span> &nbsp; F2 <span>photo</span> &nbsp; E <span>use / bench / bed</span></div>
         <div class="touch-hint">Thumbstick to move · Drag right to look · Tap − to mine or + to build</div>
       </footer>
     </div>
@@ -64,6 +65,7 @@
         <div class="settings-row"><label for="sound">Sound</label><select id="sound"><option value="on" selected>On (natural)</option><option value="off">Off</option></select></div>
         <div class="settings-row"><label for="music">Music</label><select id="music"><option value="on" selected>On (ambient piano)</option><option value="off">Off</option></select></div>
         <div class="settings-row"><label for="time-of-day">Set time of day</label><select id="time-of-day"><option value="0">Day</option><option value="300">Sunset</option><option value="600">Night</option><option value="900">Sunrise</option></select></div>
+        <div class="settings-row"><label for="weather-mode">Weather</label><select id="weather-mode"><option value="auto" selected>Auto (living)</option><option value="clear">Clear skies</option><option value="rain">Rain / Mountain snow</option></select></div>
         <div class="save-actions"><button id="export">Export world</button><button id="import">Import as new</button><button id="reset">Randomize world</button><input id="import-file" type="file" accept=".json,application/json" hidden /></div>
         <button id="export-all" class="world-rename">Back up all worlds</button>
         <div class="install-note"><span id="offline-status">Preparing offline play...</span><p>iPad: Safari → Share → Add to Home Screen.<br />Wait for “Ready offline” before disconnecting.</p></div>
@@ -196,6 +198,51 @@
       <div id="craft-list" class="craft-list"></div>
       <p id="craft-message" role="status"></p>
       <div class="dialog-actions"><button id="craft-to-backpack" type="button">View Backpack</button><button id="craft-close" type="button">Back to world</button></div>
+    </dialog>
+    <dialog id="map-dialog" class="play-dialog" aria-labelledby="map-title">
+      <h2 id="map-title">Explorer's Map</h2>
+      <p id="map-coords"></p>
+      <div class="map-wrap"><canvas id="explorer-map" width="320" height="320" aria-label="Top-down biome and landmark map"></canvas></div>
+      <div class="craft-tabs" id="map-zoom" role="group" aria-label="Map zoom">
+        <button type="button" data-zoom="1">Close (1×)</button>
+        <button type="button" data-zoom="2" aria-pressed="true">Regional (2×)</button>
+        <button type="button" data-zoom="4">Wide (4×)</button>
+      </div>
+      <p class="map-legend"><span><i style="background:#f5cb6e"></i> Village</span> <span><i style="background:#c89ef2"></i> Ruin</span> <span><i style="background:#7de6d2"></i> Outpost</span> <span><i style="background:#d998ad"></i> Cherry</span> <span><i style="background:#4a9ec0"></i> Water</span></p>
+      <ul id="map-landmarks" class="map-landmarks"></ul>
+      <button id="map-close" type="button">Back to world</button>
+    </dialog>
+    <dialog id="chest-dialog" class="play-dialog craft-dialog" aria-labelledby="chest-title">
+      <h2 id="chest-title">Storage Chest</h2>
+      <p id="chest-coords"></p>
+      <h3>Stored in this chest</h3>
+      <div id="chest-stored" class="backpack-grid"></div>
+      <p id="chest-empty" hidden>This chest is empty. Tap items from your backpack below to store them.</p>
+      <h3>Your Backpack (tap to store)</h3>
+      <div id="chest-backpack" class="backpack-grid"></div>
+      <p id="chest-message" role="status"></p>
+      <button id="chest-close" type="button">Back to world</button>
+    </dialog>
+    <dialog id="waystone-dialog" class="play-dialog" aria-labelledby="waystone-title">
+      <h2 id="waystone-title">Waystone Fast Travel</h2>
+      <p id="waystone-coords"></p>
+      <form id="waystone-form">
+        <label for="waystone-name">Name this Waystone</label>
+        <input id="waystone-name" maxlength="32" required pattern=".*\S.*" autocomplete="off" placeholder="e.g. Home Cottage, Cherry Valley…" />
+        <button type="submit">Activate / Rename Waystone</button>
+      </form>
+      <h3>Your Waystones</h3>
+      <ul id="waystone-list" class="map-landmarks"></ul>
+      <p id="waystone-empty" hidden>Name at least two Display Pedestals to fast-travel between them across your world.</p>
+      <p id="waystone-message" role="status"></p>
+      <button id="waystone-close" type="button">Back to world</button>
+    </dialog>
+    <dialog id="trade-dialog" class="play-dialog craft-dialog" aria-labelledby="trade-title">
+      <h2 id="trade-title">Village Market</h2>
+      <p id="trade-subtitle"></p>
+      <div id="trade-list" class="craft-list"></div>
+      <p id="trade-message" role="status"></p>
+      <button id="trade-close" type="button">Back to world</button>
     </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>

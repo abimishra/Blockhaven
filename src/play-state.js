@@ -5,6 +5,10 @@ import { restoreFarming } from './farming-state.js';
 import { restorePets, restoreRiding } from './animal-state.js';
 import { restoreQuests } from './quests.js';
 import { restoreBackpack } from './backpack-state.js';
+import { restoreWeather } from './weather.js';
+import { restoreChests } from './storage-state.js';
+import { restoreWaystones } from './waystones-state.js';
+import { restoreHome } from './home-state.js';
 
 export function restorePlayState(data, world) {
   if (data === undefined) data = { time: 0, companions: [], discoveries: [] };
@@ -33,5 +37,9 @@ export function restorePlayState(data, world) {
   if (ridingId && drivingId) throw new Error('The saved player cannot ride and drive at the same time.');
   const quests = restoreQuests(data.quests);
   const backpack = restoreBackpack(data.backpack);
-  return { time: data.time, companions, discoveries: [...discoveries], vehicles, drivingId, factories, farming, pets, ridingId, quests, backpack };
+  const weather = restoreWeather(data.weather);
+  const chests = restoreChests(data.chests, world);
+  const waystones = restoreWaystones(data.waystones, world);
+  const home = restoreHome(data.home, world);
+  return { time: data.time, companions, discoveries: [...discoveries], vehicles, drivingId, factories, farming, pets, ridingId, quests, backpack, weather, chests, waystones, home };
 }

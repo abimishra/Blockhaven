@@ -23,6 +23,7 @@ export const RECIPES = [
   { id: 'crystal_pickaxe', name: 'Crystal Pickaxe', category: 'Tools & Gear', inputs: [['i:crystal_shard', 3], ['i:iron_ingot', 2], ['i:stick', 2]], gear: { pickaxe: 'crystal' }, description: '9.5-block reach and 3× ore & crystal drops.' },
   { id: 'explorer_compass', name: "Explorer's Compass", category: 'Tools & Gear', inputs: [['i:iron_ingot', 2], ['i:gold_ingot', 1], ['i:crystal_shard', 1]], gear: { compass: true }, description: 'Shows bearing and distance to the nearest undiscovered landmark.' },
   { id: 'lantern_charm', name: 'Lantern Charm', category: 'Tools & Gear', inputs: [['i:copper_ingot', 2], ['b:21', 1], ['b:' + TORCH, 1]], gear: { lanternCharm: true }, description: 'Casts a warm personal glow in dark caves and at night.' },
+  { id: 'fishing_rod', name: 'Fishing Rod', category: 'Tools & Gear', inputs: [['i:stick', 3], ['i:copper_ingot', 1]], gear: { fishingRod: true }, description: 'Cast into any river or lake (E) to catch fish and sunken treasures.' },
 
   // Building & Kits
   { id: 'timber_door', name: 'Timber Door', category: 'Building & Kits', inputs: [['b:9', 6]], output: ['b:' + DOOR, 2], description: 'Sturdy swinging doorway for your builds.' },
@@ -48,6 +49,7 @@ export function isGearOwned(backpack, recipe) {
   }
   if (recipe.gear.compass) return Boolean(backpack.compass);
   if (recipe.gear.lanternCharm) return Boolean(backpack.lanternCharm);
+  if (recipe.gear.fishingRod) return Boolean(backpack.fishingRod);
   return false;
 }
 
@@ -72,6 +74,7 @@ export function craftRecipe(backpack, recipeId, times = 1) {
     if (recipe.gear.pickaxe) backpack.pickaxe = recipe.gear.pickaxe;
     if (recipe.gear.compass) backpack.compass = true;
     if (recipe.gear.lanternCharm) backpack.lanternCharm = true;
+    if (recipe.gear.fishingRod) backpack.fishingRod = true;
     return { crafted: recipe.name, gear: recipe.gear, count: 1 };
   }
 

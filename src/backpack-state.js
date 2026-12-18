@@ -13,6 +13,10 @@ export const SPECIAL_ITEMS = {
   'i:carrot': { name: 'Fresh Carrot', color: '#e79542', category: 'Harvest' },
   'i:berry': { name: 'Wild Berries', color: '#c75b86', category: 'Harvest' },
   'i:corn': { name: 'Sweet Corn', color: '#ebd060', category: 'Harvest' },
+  'i:river_trout': { name: 'River Trout', color: '#6ba8b8', category: 'Catch' },
+  'i:sun_perch': { name: 'Sun Perch', color: '#e2b659', category: 'Catch' },
+  'i:golden_koi': { name: 'Golden Koi', color: '#f29e4c', category: 'Catch' },
+  'i:pearl_shell': { name: 'Pearl Shell', color: '#e8e4ee', category: 'Treasure' },
 };
 
 export const PICKAXE_TIERS = {
@@ -23,7 +27,7 @@ export const PICKAXE_TIERS = {
 };
 
 export function defaultBackpack() {
-  return { items: {}, pickaxe: 'wood', compass: false, lanternCharm: false, mode: 'creative' };
+  return { items: {}, pickaxe: 'wood', compass: false, lanternCharm: false, fishingRod: false, mode: 'creative' };
 }
 
 export function normalizeBlockItemId(blockId) {
@@ -74,10 +78,11 @@ export function restoreBackpack(data) {
   if (!Object.hasOwn(PICKAXE_TIERS, pickaxe)) throw new Error('The world contains an invalid pickaxe tier.');
   const compass = data.compass ?? false;
   const lanternCharm = data.lanternCharm ?? false;
-  if (typeof compass !== 'boolean' || typeof lanternCharm !== 'boolean') throw new Error('The world contains invalid gear flags.');
+  const fishingRod = data.fishingRod ?? false;
+  if (typeof compass !== 'boolean' || typeof lanternCharm !== 'boolean' || typeof fishingRod !== 'boolean') throw new Error('The world contains invalid gear flags.');
   const mode = data.mode ?? 'creative';
   if (mode !== 'creative' && mode !== 'adventure') throw new Error('The world contains an invalid play mode.');
-  return { items, pickaxe, compass, lanternCharm, mode };
+  return { items, pickaxe, compass, lanternCharm, fishingRod, mode };
 }
 
 export function getItemCount(backpack, key) {

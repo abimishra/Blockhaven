@@ -54,6 +54,7 @@ import { LESSONS, FIRST_TIME } from './tutorial.js';
 import { createTutorialUI } from './tutorial-ui.js';
 import { planBlast, activateBlast } from './blast.js';
 import { createBlastEffect } from './blast-effect.js';
+import { checkForUpdate, UPDATE_MESSAGES } from './update-check.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'blockhaven-world-v1';
@@ -71,29 +72,44 @@ function fatal(error) {
 }
 
 async function offlineSetup() {
-  const status = $('offline-status');
+  const status = $('offline-status'), updateButton = $('check-update');
+  $('build-label').textContent = `Version ${typeof __BUILD_LABEL__ === 'string' ? __BUILD_LABEL__ : 'dev'}`;
   if (!('serviceWorker' in navigator) || !isSecureContext) {
     status.textContent = 'Offline install requires HTTPS (or localhost)';
+    updateButton.hidden = true;
     return;
   }
   if (import.meta.env.DEV) {
     status.textContent = 'Development mode · offline available in production build';
+    updateButton.hidden = true;
     return;
   }
   try {
     // Only an *update* (a page that already had a worker) should trigger the refresh flow.
     const hadController = Boolean(navigator.serviceWorker.controller);
-    let refreshing = false;
+    let refreshing = false, updateReady = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || refreshing) return;
       refreshing = true;
       // Safe to refresh from the menu; during play, never yank the world away from a child.
       if ($('hud').hidden) location.reload();
-      else toast('A newer Blockhaven is ready! Pause the game and reload the page to get it.');
+      else {
+        // A home-screen app has no reload button, so the menu offers one.
+        updateReady = true;
+        updateButton.textContent = 'Update ready · tap to restart';
+        toast('A newer Blockhaven is ready! Pause (II) and tap “Update ready” in the menu.');
+      }
     });
     const registration = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
     registration.update().catch(() => {});
     document.addEventListener('visibilitychange', () => { if (!document.hidden) registration.update().catch(() => {}); });
+    updateButton.addEventListener('click', async () => {
+      if (updateReady) { location.reload(); return; }
+      updateButton.disabled = true;
+      $('menu-message').textContent = 'Checking for a newer version…';
+      $('menu-message').textContent = UPDATE_MESSAGES[await checkForUpdate(registration)];
+      updateButton.disabled = false;
+    });
     const watch = worker => {
       if (!worker) return;
       const update = () => {

@@ -1,9 +1,17 @@
 import { defineConfig } from 'vite';
+import { execFileSync } from 'node:child_process';
 import { readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+// Shown in the menu so a parent can tell which build an iPad is running (commit date + short hash).
+function buildLabel() {
+  try { return execFileSync('git', ['log', '-1', '--format=%cs %h'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
+  catch { return 'local build'; }
+}
+
 export default defineConfig({
   base: './',
+  define: { __BUILD_LABEL__: JSON.stringify(buildLabel()) },
   preview: {
     allowedHosts: process.env.BLOCKHAVEN_LAN_HOST ? [process.env.BLOCKHAVEN_LAN_HOST.toLowerCase()] : [],
   },

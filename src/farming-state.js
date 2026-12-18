@@ -110,6 +110,15 @@ export function createFarmingState(world) {
       if (!count) return { error: `No thirsty crops within ${WATER_RADIUS} blocks. Everything nearby is already watered.` };
       return { count, message: `Watering Can splashed ${count} crop${count === 1 ? '' : 's'}!` };
     },
+    waterRain() {
+      let count = 0;
+      for (const c of state.crops) {
+        if (c.watered) continue;
+        const conditions = cropConditions(world, ...c.cell);
+        if (!conditions.error && !conditions.greenhouse) { c.watered = true; count++; }
+      }
+      return count;
+    },
     addProduce(kind, amount) {
       if (!Object.hasOwn(PRODUCE, kind) || !Number.isInteger(amount) || amount < 1) return { error: 'Unknown farm produce.' };
       if (!addTally(state.produce, kind, amount)) return { error: 'The produce collection is full.' };

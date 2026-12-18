@@ -32,6 +32,7 @@ import { PICKAXE_TIERS, collectMinedBlock, consumeBackpackItem, addBackpackItem,
 import { RECIPES, canCraft, craftRecipe, isGearOwned } from './crafting.js';
 import { isChestBlock, getChestItems, depositToChest, withdrawFromChest, pruneMissingChests } from './storage-state.js';
 import { isWaystoneBlock, registerWaystone, pruneMissingWaystones, findWaystoneArrival } from './waystones-state.js';
+import { setHome, homeCell, naturalSpawn } from './home-state.js';
 import { createLocalId } from './local-id.js';
 import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
@@ -925,18 +926,32 @@ async function start() {
       btn.type = 'button'; btn.textContent = isHere ? 'Here' : 'Travel';
       btn.disabled = Boolean(isHere);
       btn.addEventListener('click', () => {
-        const arrival = findWaystoneArrival(world, stone.cell, collides);
-        player.x = arrival.x; player.y = arrival.y; player.z = arrival.z;
-        velocity = 0; grounded = false; flightY = player.y;
-        streamTerrain(true); resetCreatures(); markDirty(); save();
         $('waystone-dialog').close();
-        audio.play('craft');
-        toast(`Traveled to ${stone.name}!`);
+        teleportTo(stone.cell, `Traveled to ${stone.name}!`);
       });
       li.append(span, btn);
       return li;
     }));
   }
+  function teleportTo(cell, message) {
+    if (drivingId) { toast('Hop out of the vehicle first, then try again.'); return false; }
+    if (ridingId) { toast('Hop off your horse first, then try again.'); return false; }
+    fishing.cancel();
+    particles.burst([Math.floor(player.x), Math.floor(player.y), Math.floor(player.z)], '#ffd56b', 14);
+    const arrival = findWaystoneArrival(world, cell, collides);
+    player.x = arrival.x; player.y = arrival.y; player.z = arrival.z;
+    velocity = 0; grounded = false; flightY = player.y;
+    streamTerrain(true); resetCreatures(); markDirty(); save();
+    particles.burst([Math.floor(player.x), Math.floor(player.y), Math.floor(player.z)], '#ffd56b', 14);
+    audio.play('craft');
+    toast(message);
+    return true;
+  }
+  $('home-toggle').addEventListener('click', () => {
+    if (!playing) return;
+    const home = homeCell(world, naturalSpawn(world));
+    teleportTo(home.cell, home.isBed ? 'Welcome home! Your bed is right here.' : 'Welcome home to the starting meadow! Sleep in a bed to make it your new home.');
+  });
   $('waystone-form').addEventListener('submit', event => {
     event.preventDefault();
     if (!waystoneCell) return;
@@ -1516,9 +1531,10 @@ async function start() {
     }
     if (definition?.furniture === 'bed') {
       world.playState.time = 960; // Peaceful sunrise
+      setHome(world.playState, hit.cell);
       syncTimePicker(); markDirty(); save();
       audio.play('friend');
-      toast('Rested peacefully until morning sunrise!');
+      toast('Good morning! Your bed is now your home. Tap 🏠 Home any time to come back.');
       return;
     }
     if (isWaystoneBlock(world.get(...hit.cell))) {

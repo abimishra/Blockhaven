@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const MAX_DROPS = 64;
-const MAGNET_RADIUS = 2.8;
+const MAGNET_RADIUS = 6.5;
 const PICKUP_RADIUS = 0.95;
 
 /**
@@ -82,7 +82,7 @@ export function createBlockDrops(scene, world) {
           continue;
         }
         if (drop.age > 0.22 && dist < MAGNET_RADIUS) {
-          const pull = Math.min(14, (MAGNET_RADIUS - dist) * 7 + 4.5);
+          const pull = Math.min(16, (MAGNET_RADIUS - dist) * 4 + 5);
           drop.x += (dx / dist) * pull * dt;
           drop.y += (dy / dist) * pull * dt;
           drop.z += (dz / dist) * pull * dt;

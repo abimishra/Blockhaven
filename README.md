@@ -807,7 +807,8 @@ and violet), and a caught butterfly flutters back after about half a minute.
 The sky is alive as well: the sun and moon wear soft glowing halos (warm orange
 at sunrise and sunset), clouds are shaded blocks with darker undersides, and when
 daytime rain clears a **rainbow** arcs across the sky for about a minute and a
-half.
+half. On a clear night, look up: every half minute or so a **shooting star**
+streaks across the stars. Make a wish!
 
 Water is alive too: the surface has a gentle swell, two layers of drifting
 ripples, sparkling sun glints by day and a sky-colored sheen when seen at a low
@@ -1072,7 +1073,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/terrain.js`: versioned endless biomes/caves/ruins and chunk limits.
 - `src/discoveries.js`: nearby landmark discovery and bounded journal records.
 - `src/play-state.js`: backward-compatible clock, companion and journal save validation.
-- `src/atmosphere.js`: saved-time sky, sun, moon, stars, clouds and underground lighting.
+- `src/atmosphere.js`: saved-time sky, sun, moon, stars, shooting stars, clouds and underground lighting.
 - `src/audio.js`: gesture-enabled synthesized Foley, ambience (wind, water, cave drips, rain, birds, crickets) and ambient piano music with bounded voices.
 - `src/companion-state.js`: validated named companion snapshots.
 - `src/world-library.js`: transactional IndexedDB world snapshots and migration.

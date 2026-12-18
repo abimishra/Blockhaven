@@ -55,6 +55,25 @@ export function sampleDay(seconds) {
   };
 }
 
+export const SHOOTING_STAR_SECONDS = 0.9;
+
+/**
+ * A shooting star's streak at `progress` (0..1): head and tail points on the sky dome plus its
+ * brightness, which fades in and out. Deterministic for a given seed so it can be tested.
+ */
+export function shootingStarPath(seed, progress) {
+  const unit = n => { const x = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const azimuth = unit(1) * Math.PI * 2, start = 0.8 + unit(2) * 0.45;
+  const direction = -(0.3 + unit(3) * 2.5); // always falling, left or right
+  const at = t => {
+    const a = azimuth + Math.cos(direction) * t * 0.55 / Math.cos(start);
+    const e = start + Math.sin(direction) * t * 0.55;
+    return [Math.cos(e) * Math.cos(a) * 92, Math.sin(e) * 92, Math.cos(e) * Math.sin(a) * 92];
+  };
+  const t = Math.min(1, Math.max(0, progress));
+  return { head: at(t), tail: at(Math.max(0, t - 0.2)), opacity: Math.sin(Math.PI * t) ** 0.6 };
+}
+
 /** Owns sky and ambient meshes; scene lighting, fog and cloud material remain caller-owned. */
 export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial }) {
   const sky = new THREE.Group();
@@ -104,6 +123,14 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
   });
   const stars = new THREE.Points(starGeometry, starMaterial);
   sky.add(stars);
+  const streakGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const streakMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const streak = new THREE.Line(streakGeometry, streakMaterial);
+  streak.name = 'shooting-star';
+  streak.visible = false;
+  streak.frustumCulled = false;
+  sky.add(streak);
+  let nextStar = 14 + Math.random() * 25, starAge = -1, starSeed = 1, lastTime = null;
   const ambientGeometry = new THREE.BoxGeometry(1, 1, 1);
   // Soft cloud shading: bright tops, dimmer undersides and sides (ignored by the unlit birds).
   const faceShades = [];
@@ -151,6 +178,21 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
         moonGlow.position.copy(direction).multiplyScalar(-84);
         moonGlow.scale.setScalar(26);
         moonGlow.material.opacity = direction.y < 0.12 ? 0.3 * Math.min(1, (0.12 - direction.y) * 6) : 0;
+      }
+      const step = lastTime === null ? 0 : Math.min(0.25, Math.max(0, time - lastTime));
+      lastTime = time;
+      if (starAge >= 0) {
+        starAge += step;
+        const path = shootingStarPath(starSeed, starAge / SHOOTING_STAR_SECONDS);
+        const points = streakGeometry.attributes.position;
+        points.setXYZ(0, ...path.head); points.setXYZ(1, ...path.tail);
+        points.needsUpdate = true;
+        streakMaterial.opacity = path.opacity * 0.9 * Math.min(1, sample.starsOpacity);
+        streak.visible = true;
+        if (starAge >= SHOOTING_STAR_SECONDS) { starAge = -1; streak.visible = false; nextStar = 18 + Math.random() * 30; }
+      } else if (sample.starsOpacity > 0.6) {
+        nextStar -= step;
+        if (nextStar <= 0) { starAge = 0; starSeed = Math.floor(Math.random() * 1e6); }
       }
       starMaterial.opacity = sample.starsOpacity;
       stars.visible = sample.starsOpacity > 0;
@@ -210,6 +252,8 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
       birds.dispose();
       clouds?.dispose();
       starGeometry.dispose();
+      streakGeometry.dispose();
+      streakMaterial.dispose();
       sunMaterial.dispose();
       moonMaterial.dispose();
       sunGlow?.material.dispose();

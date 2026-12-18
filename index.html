@@ -236,6 +236,13 @@
       <p id="waystone-message" role="status"></p>
       <button id="waystone-close" type="button">Back to world</button>
     </dialog>
+    <dialog id="trade-dialog" class="play-dialog craft-dialog" aria-labelledby="trade-title">
+      <h2 id="trade-title">Village Market</h2>
+      <p id="trade-subtitle"></p>
+      <div id="trade-list" class="craft-list"></div>
+      <p id="trade-message" role="status"></p>
+      <button id="trade-close" type="button">Back to world</button>
+    </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>
     <script type="module" src="/src/main.js"></script>

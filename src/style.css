@@ -160,3 +160,4 @@ body.tutorial-on #toast{top:auto;bottom:calc(50% + 70px)}
 .map-landmarks{list-style:none;padding:0;margin:8px 0;font-size:12px;max-height:130px;overflow-y:auto}
 .map-landmarks li{padding:4px 0;border-top:1px solid #ffffff1c;display:flex;justify-content:space-between;gap:8px;align-items:center}
 #waystone-list button{min-height:36px;padding:4px 12px;margin-top:0;font-size:12px}
+.slot-count{position:absolute;top:3px;right:4px;font-size:8px;font-weight:800;color:#d6ea9e;background:#132a23cc;padding:1px 3px;border-radius:4px}

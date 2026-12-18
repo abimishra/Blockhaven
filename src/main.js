@@ -17,6 +17,8 @@ import { createBlockParticles } from './particles.js';
 import { createBlockDrops } from './drops.js';
 import { createWeatherSystem } from './weather.js';
 import { renderExplorerMap } from './world-map.js';
+import { createVillagers, tradeWithVillager } from './villagers.js';
+import { createAmbientLife } from './ambient-life.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
 import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, nearbyOutposts, outpostSite, LATEST_TERRAIN } from './terrain.js';
@@ -168,6 +170,7 @@ async function start() {
   const blastEffect = createBlastEffect(scene);
   const particles = createBlockParticles(scene);
   const weather = createWeatherSystem(scene);
+  const ambientLife = createAmbientLife(scene);
   let drops = createBlockDrops(scene, world);
   let blastSoundPending = false;
   scene.fog = new THREE.Fog(0xa6cbd0, 62, 152);
@@ -472,7 +475,8 @@ async function start() {
   let ridingId = world.playState.ridingId ?? null;
   let animals = createAnimals(world, creatureAnchor, { pets: world.playState.pets, ridingId });
   ridingId = animals.ridingId();
-  scene.add(animals.group);
+  let villagers = createVillagers(world, creatureAnchor);
+  scene.add(animals.group, villagers.group);
   let creatureTime = 0;
   function resetCreatures(preserveCompanions = true) {
     if (preserveCompanions) {
@@ -480,14 +484,17 @@ async function start() {
       world.playState.pets = animals.snapshot();
     }
     scene.remove(creatures.group);
+    scene.remove(villagers.group);
     creatures.dispose();
     animals.dispose();
+    villagers.dispose();
     creatureAnchor = { x: player.x, z: player.z };
     creatures = createCreatures(world, creatureAnchor, { companions: world.playState.companions });
     animals = createAnimals(world, creatureAnchor, { pets: world.playState.pets, ridingId });
+    villagers = createVillagers(world, creatureAnchor);
     ridingId = animals.ridingId();
     creatureTime = 0;
-    scene.add(creatures.group, animals.group);
+    scene.add(creatures.group, animals.group, villagers.group);
   }
   function snapshotAnimals() {
     world.playState.pets = animals.snapshot();
@@ -583,7 +590,7 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog', 'map-dialog', 'chest-dialog', 'waystone-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog', 'map-dialog', 'chest-dialog', 'waystone-dialog', 'trade-dialog']) if ($(id).open) $(id).close();
     sweepDrops();
     inventory.close();
     playing = false;
@@ -644,13 +651,17 @@ async function start() {
   }
   function renderHotbar() {
     $('hotbar').replaceChildren();
+    const bp = world.playState.backpack;
+    const showCounts = bp?.mode === 'adventure';
     builder.slots.forEach((id, slot) => {
       const button = document.createElement('button');
       button.className = `slot${slot === builder.active ? ' selected' : ''}`;
       button.dataset.slot = slot;
       button.dataset.block = id;
       button.setAttribute('aria-label', `Select ${BLOCKS[id].name}`);
-      button.innerHTML = `<kbd>${slot + 1}</kbd><span class="block-icon" style="background:${BLOCKS[id].color}"></span><small>${BLOCKS[id].name}</small>`;
+      const count = showCounts ? getItemCount(bp, `b:${normalizeBlockItemId(id) ?? id}`) : null;
+      const badge = showCounts ? `<span class="slot-count">${count}</span>` : '';
+      button.innerHTML = `<kbd>${slot + 1}</kbd>${badge}<span class="block-icon" style="background:${BLOCKS[id].color}"></span><small>${BLOCKS[id].name}</small>`;
       button.addEventListener('click', () => selectSlot(slot));
       $('hotbar').append(button);
     });
@@ -822,13 +833,39 @@ async function start() {
     releaseInput(); updateFlightUI(); snapshotAnimals(); markDirty();
     toast(`You hopped off ${horse.name}.`);
   }
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers', 'backpack', 'craft', 'map', 'chest', 'waystone']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers', 'backpack', 'craft', 'map', 'chest', 'waystone', 'trade']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
       if (document.querySelector('dialog[open]')) return;
       playing = resumeAfterUtility; resumeAfterUtility = false;
       if (playing) { tutorial.setPaused(false); captureMouse(); resumeAudio(); }
     });
+  }
+  let activeVillager = null;
+  function renderTrade() {
+    if (!activeVillager) return;
+    const bp = world.playState.backpack;
+    $('trade-title').textContent = activeVillager.name;
+    $('trade-subtitle').textContent = `${activeVillager.title} of ${activeVillager.village} · Exchange collected materials and relics.`;
+    $('trade-list').replaceChildren(...activeVillager.trades.map(trade => {
+      const [giveKey, giveAmt] = trade.give, [getKey, getAmt] = trade.get;
+      const have = getItemCount(bp, giveKey), ready = have >= giveAmt;
+      const giveInfo = itemInfo(giveKey), getInfo = itemInfo(getKey);
+      const card = document.createElement('div');
+      card.className = `craft-card${ready ? ' craft-ready' : ''}`;
+      card.innerHTML = `<div class="craft-head"><strong>${getInfo?.name || getKey} ×${getAmt}</strong><span class="craft-ing ${ready ? 'ok' : 'missing'}">Give ${giveInfo?.name || giveKey} ${have}/${giveAmt}</span></div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = 'Trade';
+      btn.disabled = !ready;
+      btn.addEventListener('click', () => {
+        const res = tradeWithVillager(bp, activeVillager.role, trade.id);
+        $('trade-message').textContent = res.error || `Traded for ${res.traded}!`;
+        if (!res.error) { audio.play('friend'); syncBackpackUI(); markDirty(); save(); }
+        renderTrade();
+      });
+      card.append(btn);
+      return card;
+    }));
   }
   let chestCell = null, waystoneCell = null;
   function renderChest() {
@@ -948,6 +985,7 @@ async function start() {
     $('backpack-toggle').textContent = `Backpack (${totalBackpackCount(bp)})`;
     $('mode-badge').textContent = bp.mode === 'adventure' ? 'ADVENTURE' : 'CREATIVE';
     heldTool.setTier(bp.pickaxe);
+    renderHotbar();
   }
   function renderBackpack() {
     const bp = world.playState.backpack;
@@ -1536,6 +1574,12 @@ async function start() {
     }
     const gate = hit && gateInfo(world.get(...hit.cell));
     if (!definition?.door && !gate) {
+      const villager = villagers.getNearby(player);
+      if (villager) {
+        activeVillager = villager;
+        openUtilityDialog('trade-dialog', () => { renderTrade(); $('trade-message').textContent = ''; });
+        return;
+      }
       if (animals.readyProduce(player)) { collectProduce(); return; }
       const horse = animals.nearbyHorse(player);
       if (horse) { mountHorse(horse); return; }
@@ -1873,6 +1917,7 @@ async function start() {
       if (world.endless && Math.hypot(player.x - creatureAnchor.x, player.z - creatureAnchor.z) > 40) resetCreatures();
       creatures.update(dt, creatureTime, player);
       animals.update(dt, creatureTime, player);
+      villagers.update(dt, creatureTime, player);
       const moving = Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) > 0.001;
       const underBlock = world.get(Math.floor(player.x), Math.floor(player.y - 0.1), Math.floor(player.z));
       const inWaterFeet = inWater(world, player);
@@ -1942,17 +1987,19 @@ async function start() {
         const unsearchedCrate = target && targetDef?.furniture === 'crate' && !world.isEdited(...target.cell) && !searchedCrates.has(target.cell.join(','));
         const chest = target && !unsearchedCrate && isChestBlock(targetId);
         const crate = unsearchedCrate;
+        const villager = !drivingId && !ridingId && !door && !gate && villagers.getNearby(player);
         const produce = !drivingId && !ridingId && !door && !gate && animals.readyProduce(player);
         const horse = !drivingId && !ridingId && animals.nearbyHorse(player);
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
         if (farmAnimal) gameEvents.emit('near-animal');
-        const action = contextAction({ drivingId, ridingId, blast, bench, bed, waystone, chest, crate, stand, trough, crop, machine, sign, gate, door,
+        const action = contextAction({ drivingId, ridingId, blast, bench, bed, waystone, chest, crate, stand, trough, crop, machine, sign, gate, door, villager,
           produce: produce && PRODUCE[produce.produce].name, horse, car: car && { boat: Boolean(VEHICLE_TYPES[car.type].boat) }, farmAnimal });
         $('use-door').hidden = !action;
         if (action) $('use-door').textContent = action;
         const nearby = creatures.getNearby(player);
-        $('creature-label').textContent = nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}`
+        $('creature-label').textContent = villager ? `${villager.name} (${villager.title}, ${villager.village}) · Press E to trade`
+          : nearby ? `${nearby.name}${nearby.isCompanion ? ` (${nearby.species}, ${nearby.mode})` : ''} · ${nearby.trait}`
           : farmAnimal ? `${farmAnimal.name}${farmAnimal.isPet ? ` (${farmAnimal.species}, ${farmAnimal.mode})` : ''} · ${farmAnimal.trait}` : '';
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
         $('animals-toggle').textContent = `Animals (${animals.snapshot().length}/${PET_LIMIT})`;
@@ -2030,7 +2077,11 @@ async function start() {
     }
     lanternLight.position.set(player.x, player.y + 1.2, player.z);
     lanternLight.intensity = world.playState.backpack.lanternCharm && (underground || day.starsOpacity > 0.2) ? 6.5 : 0;
-    if (playing) audio.updateMusic(dt, { phase: day.phase, underground });
+    if (playing) {
+      ambientLife.update(dt, player, { biome: currentBiome, starsOpacity: day.starsOpacity, underground, underwater });
+      audio.updateMusic(dt, { phase: day.phase, underground });
+      audio.updateNatureAmbience(dt, { phase: day.phase, underground, raining: wState.kind === 'rain' });
+    }
     $('day-phase').textContent = wState.kind !== 'clear' ? `${day.phase} · ${wState.kind}` : day.phase;
     $('day-phase').dataset.time = world.playState.time.toFixed(2);
     previousPosition.set(player.x, player.z);

@@ -40,7 +40,7 @@ const MUSIC_PHRASES = [
  */
 export function createGameAudio({ onError } = {}) {
   let context, master, noiseBuffer, rainNodes = null, muted = true, paused = true, disposed = false, stride = 0, revision = 0;
-  let musicEnabled = true, musicCooldown = 3.5, phraseIndex = 0, chordIndex = 0;
+  let musicEnabled = true, musicCooldown = 3.5, phraseIndex = 0, chordIndex = 0, natureCooldown = 6;
   const voices = new Set();
   const musicVoices = new Set();
   const lastPlayed = new Map();
@@ -322,6 +322,49 @@ export function createGameAudio({ onError } = {}) {
         }
         rainNodes.gain.gain.setValueAtTime(level * 0.085, context.currentTime);
       } catch { stopRain(); }
+    },
+    updateNatureAmbience(dt, { phase = 'day', underground = false, raining = false } = {}) {
+      if (disposed || muted || paused || underground || raining || !hasRichWebAudio() || context?.state !== 'running') return;
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      natureCooldown -= Math.min(dt, 0.5);
+      if (natureCooldown > 0) return;
+      try {
+        const now = context.currentTime;
+        if (phase === 'night') {
+          // Gentle distant evening cricket chirp (two brief warm pulses)
+          for (let i = 0; i < 2; i++) {
+            const osc = context.createOscillator(), env = context.createGain(), filter = context.createBiquadFilter();
+            const start = now + i * 0.14;
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(3450 + Math.random() * 180, start);
+            filter.type = 'bandpass'; filter.frequency.setValueAtTime(3500, start); filter.Q.setValueAtTime(4, start);
+            env.gain.setValueAtTime(0.0001, start);
+            env.gain.linearRampToValueAtTime(0.007, start + 0.02);
+            env.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
+            osc.connect(filter); filter.connect(env); env.connect(master);
+            osc.onended = () => { osc.disconnect(); filter.disconnect(); env.disconnect(); };
+            osc.start(start); osc.stop(start + 0.1);
+          }
+          natureCooldown = 5 + Math.random() * 7;
+        } else {
+          // Soft distant woodland birdsong two-note glissando
+          const base = 1750 + Math.random() * 650;
+          for (let i = 0; i < 2; i++) {
+            const osc = context.createOscillator(), env = context.createGain();
+            const start = now + i * 0.15;
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(base * (i ? 1.18 : 1), start);
+            osc.frequency.exponentialRampToValueAtTime(base * (i ? 1.38 : 1.24), start + 0.11);
+            env.gain.setValueAtTime(0.0001, start);
+            env.gain.linearRampToValueAtTime(0.011, start + 0.025);
+            env.gain.exponentialRampToValueAtTime(0.0001, start + 0.13);
+            osc.connect(env); env.connect(master);
+            osc.onended = () => { osc.disconnect(); env.disconnect(); };
+            osc.start(start); osc.stop(start + 0.14);
+          }
+          natureCooldown = 8 + Math.random() * 10;
+        }
+      } catch { /* ignore */ }
     },
     updateMusic(dt, { phase = 'day', underground = false } = {}) {
       if (disposed || muted || paused || !musicEnabled || !hasRichWebAudio() || context?.state !== 'running') return;

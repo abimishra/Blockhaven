@@ -32,6 +32,11 @@ export function createTorchLighting(scene) {
         }
       });
     },
+    /** The closest few flame positions within `radius` blocks, for spark effects. */
+    near(player, radius = 16, limit = 4) {
+      return positions.filter(p => Math.hypot(p.x - player.x, p.y - player.y, p.z - player.z) < radius)
+        .sort((a, b) => a.distanceToSquared(player) - b.distanceToSquared(player)).slice(0, limit);
+    },
     dispose() {
       lights.forEach(light => { scene.remove(light); light.dispose(); });
       positions = [];

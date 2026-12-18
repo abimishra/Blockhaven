@@ -211,6 +211,31 @@
       <ul id="map-landmarks" class="map-landmarks"></ul>
       <button id="map-close" type="button">Back to world</button>
     </dialog>
+    <dialog id="chest-dialog" class="play-dialog craft-dialog" aria-labelledby="chest-title">
+      <h2 id="chest-title">Storage Chest</h2>
+      <p id="chest-coords"></p>
+      <h3>Stored in this chest</h3>
+      <div id="chest-stored" class="backpack-grid"></div>
+      <p id="chest-empty" hidden>This chest is empty. Tap items from your backpack below to store them.</p>
+      <h3>Your Backpack (tap to store)</h3>
+      <div id="chest-backpack" class="backpack-grid"></div>
+      <p id="chest-message" role="status"></p>
+      <button id="chest-close" type="button">Back to world</button>
+    </dialog>
+    <dialog id="waystone-dialog" class="play-dialog" aria-labelledby="waystone-title">
+      <h2 id="waystone-title">Waystone Fast Travel</h2>
+      <p id="waystone-coords"></p>
+      <form id="waystone-form">
+        <label for="waystone-name">Name this Waystone</label>
+        <input id="waystone-name" maxlength="32" required pattern=".*\S.*" autocomplete="off" placeholder="e.g. Home Cottage, Cherry Valley…" />
+        <button type="submit">Activate / Rename Waystone</button>
+      </form>
+      <h3>Your Waystones</h3>
+      <ul id="waystone-list" class="map-landmarks"></ul>
+      <p id="waystone-empty" hidden>Name at least two Display Pedestals to fast-travel between them across your world.</p>
+      <p id="waystone-message" role="status"></p>
+      <button id="waystone-close" type="button">Back to world</button>
+    </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <div id="fatal" class="overlay" hidden><div class="menu-card"><h2>Couldn't start the world</h2><p id="fatal-message"></p><button onclick="location.reload()" class="primary">Try again</button></div></div>
     <script type="module" src="/src/main.js"></script>

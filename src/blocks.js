@@ -452,6 +452,7 @@ export const WORLD_BLOCKS = {
   riverPebbles: findBlockId('River Pebbles'),
   workshopBench: findBlockId('Workshop Bench'),
   shippingCrate: findBlockId('Shipping Crate'),
+  displayPedestal: findBlockId('Display Pedestal'),
   mossCarpet: findBlockId('Moss Carpet'),
   autumnCanopy: findBlockId('Autumn Canopy'),
 };

@@ -6,6 +6,8 @@ import { restorePets, restoreRiding } from './animal-state.js';
 import { restoreQuests } from './quests.js';
 import { restoreBackpack } from './backpack-state.js';
 import { restoreWeather } from './weather.js';
+import { restoreChests } from './storage-state.js';
+import { restoreWaystones } from './waystones-state.js';
 
 export function restorePlayState(data, world) {
   if (data === undefined) data = { time: 0, companions: [], discoveries: [] };
@@ -35,5 +37,7 @@ export function restorePlayState(data, world) {
   const quests = restoreQuests(data.quests);
   const backpack = restoreBackpack(data.backpack);
   const weather = restoreWeather(data.weather);
-  return { time: data.time, companions, discoveries: [...discoveries], vehicles, drivingId, factories, farming, pets, ridingId, quests, backpack, weather };
+  const chests = restoreChests(data.chests, world);
+  const waystones = restoreWaystones(data.waystones, world);
+  return { time: data.time, companions, discoveries: [...discoveries], vehicles, drivingId, factories, farming, pets, ridingId, quests, backpack, weather, chests, waystones };
 }

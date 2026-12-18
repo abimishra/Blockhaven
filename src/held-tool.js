@@ -37,10 +37,21 @@ export function createHeldTool() {
   box(pickaxe, 'edge', [0.17, 0.075, 0.095], [-0.275, 0.51, 0], 0.55);
   box(pickaxe, 'edge', [0.13, 0.075, 0.095], [0.25, 0.515, 0], -0.65);
   box(pickaxe, 'metal', [0.1, 0.15, 0.11], [0, 0.52, 0]);
+  const tierColors = {
+    wood: { metal: 0xb08252, edge: 0xcfa46f },
+    stone: { metal: 0x8d9799, edge: 0xb5bfc0 },
+    iron: { metal: 0xa9bbc0, edge: 0xe3eef0 },
+    crystal: { metal: 0x9b7bd8, edge: 0xe1d0ff },
+  };
   let aspect = 1, swingTime = 1, stride = 0, sway = 0;
   return {
     scene,
     camera,
+    setTier(tier) {
+      const colors = tierColors[tier] || tierColors.iron;
+      materials.metal.color.setHex(colors.metal);
+      materials.edge.color.setHex(colors.edge);
+    },
     resize(value) {
       aspect = value;
       rig.scale.setScalar(Math.min(0.7, value * 0.525));

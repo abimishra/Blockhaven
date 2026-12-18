@@ -1,5 +1,5 @@
 import { BLOCKS, doorId, doorInfo, blockShapes, isFullBlock, orientBlock, gateInfo, ladderSupport } from './blocks.js';
-import { generateChunk, COORD_LIMIT, CHUNK_LIMIT, TERRAIN_VERSION } from './terrain.js';
+import { generateChunk, COORD_LIMIT, CHUNK_LIMIT, TERRAIN_VERSION, heightForTerrain } from './terrain.js';
 import { restorePlayState } from './play-state.js';
 import { cropConditions, CROP_LIMIT, SPRINKLER_LIMIT } from './farming-state.js';
 export { COORD_LIMIT, CHUNK_LIMIT } from './terrain.js';
@@ -24,8 +24,9 @@ export class World {
   constructor(seed = 271828, { endless = false, terrain = TERRAIN_VERSION } = {}) {
     this.seed = seed;
     this.endless = Boolean(endless);
-    if (endless && ![1, 2, 3, 4].includes(terrain)) throw new Error('Unsupported terrain revision.');
+    if (endless && ![1, 2, 3, 4, 5].includes(terrain)) throw new Error('Unsupported terrain revision.');
     this.terrain = endless ? terrain : 0;
+    this.height = endless ? heightForTerrain(terrain) : HEIGHT;
     this.playState = restorePlayState();
     this.blocks = endless ? undefined : new Uint16Array(SIZE * SIZE * HEIGHT);
     this.chunks = new Map(); // Natural chunks only; edits live independently of this LRU.
@@ -35,7 +36,7 @@ export class World {
   }
   // Practical endless range: integer cells [-1,000,000, 1,000,000) on both axes.
   inBounds(x, y, z) {
-    return this.endless ? [x, y, z].every(Number.isInteger) && y >= 0 && y < HEIGHT &&
+    return this.endless ? [x, y, z].every(Number.isInteger) && y >= 0 && y < this.height &&
       x >= -COORD_LIMIT && x < COORD_LIMIT && z >= -COORD_LIMIT && z < COORD_LIMIT : inBounds(x, y, z);
   }
   isEdited(x, y, z) {
@@ -189,7 +190,7 @@ export class World {
     return cells;
   }
   surface(x, z) {
-    for (let y = HEIGHT - 1; y >= 0; y--) if (this.get(x, y, z)) return y;
+    for (let y = this.height - 1; y >= 0; y--) if (this.get(x, y, z)) return y;
     return 0;
   }
   generate() {
@@ -248,7 +249,7 @@ export class World {
   }
 }
 function restoreEndless(data) {
-  if (data.format !== 'blockhaven-endless' || ![1, 2, 3, 4].includes(data.terrain) ||
+  if (data.format !== 'blockhaven-endless' || ![1, 2, 3, 4, 5].includes(data.terrain) ||
       !Number.isInteger(data.seed) || data.seed < 0 || data.seed > 0xffffffff ||
       !Array.isArray(data.edits) || data.edits.length > 500_000) throw new Error('This is not a supported endless Blockhaven world.');
   const world = new World(data.seed, { endless: true, terrain: data.terrain });
@@ -263,7 +264,7 @@ function restoreEndless(data) {
   if (!p || !['x', 'y', 'z', 'yaw', 'pitch'].every(key => typeof p[key] === 'number' && Number.isFinite(p[key])) ||
       p.x < -COORD_LIMIT + 0.3 || p.x > COORD_LIMIT - 0.3 ||
       p.z < -COORD_LIMIT + 0.3 || p.z > COORD_LIMIT - 0.3 ||
-      p.y < 1 || p.y > HEIGHT + 4 || Math.abs(p.pitch) > Math.PI / 2 || Math.abs(p.yaw) > 1e6) throw new Error('The world contains an invalid player position.');
+      p.y < 1 || p.y > world.height + 4 || Math.abs(p.pitch) > Math.PI / 2 || Math.abs(p.yaw) > 1e6) throw new Error('The world contains an invalid player position.');
   const builder = data.builder === undefined ? { slots: [1, 2, 3, 4, 5, 6, 7, 8], active: 0, flying: false } : data.builder;
   if (!builder || !Array.isArray(builder.slots) || builder.slots.length !== 8 ||
       !builder.slots.every(id => Number.isInteger(id) && id > 0 && BLOCKS[id] && BLOCKS[id].inventory !== false) ||
@@ -337,7 +338,8 @@ export function moveHorizontal(world, player, dx, dz, grounded) {
 }
 
 export function moveFlight(world, player, targetY, direction, dt) {
-  targetY = Math.max(1, Math.min(HEIGHT + 3, direction ? player.y + direction * 4 * dt : targetY));
+  const ceiling = (world.height ?? HEIGHT) + 3;
+  targetY = Math.max(1, Math.min(ceiling, direction ? player.y + direction * 4 * dt : targetY));
   const dy = Math.max(-4 * dt, Math.min(4 * dt, targetY - player.y));
   player.y += dy;
   if (collides(world, player)) {

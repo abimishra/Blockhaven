@@ -35,7 +35,7 @@ test('revision 4 adds still rivers and lakes beyond the spawn clearing; older re
     }
     assert.ok(water > 1000, `${seed} has rivers or lakes`);
   }
-  const world = new World(271828, { endless: true, terrain: LATEST_TERRAIN });
+  const world = new World(271828, { endless: true, terrain: 4 });
   let cell = null;
   for (let x = 40; !cell && x < 400; x++) if (terrainColumn(world.seed, x, 0, 4).water) cell = [x, 0];
   const { height } = terrainColumn(world.seed, cell[0], cell[1], 4);

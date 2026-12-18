@@ -3,14 +3,14 @@ import * as THREE from 'three';
 export const DAY_LENGTH = 1200;
 
 const stops = [
-  [0, 0xa6cbd0, 2.4, 2.1, 0],
+  [0, 0xafd6f4, 2.4, 2.1, 0],
   [0.20, 0xe9b38c, 2.0, 1.6, 0],
   [0.25, 0xc07d91, 1.35, 0.65, 0.15],
   [0.30, 0x263957, 0.85, 0.18, 1],
   [0.70, 0x263957, 0.85, 0.18, 1],
   [0.75, 0xd49aab, 1.35, 0.65, 0.15],
   [0.80, 0xe9c5a1, 2.0, 1.6, 0],
-  [1, 0xa6cbd0, 2.4, 2.1, 0],
+  [1, 0xafd6f4, 2.4, 2.1, 0],
 ];
 const mix = (a, b, t) => a + (b - a) * t;
 function mixColor(a, b, t) {
@@ -36,18 +36,33 @@ export function sampleDay(seconds) {
   };
 }
 
-/** Owns only its celestial meshes; scene lighting, fog and clouds remain caller-owned. */
+/** Owns sky and ambient meshes; scene lighting, fog and cloud material remain caller-owned. */
 export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial }) {
   const sky = new THREE.Group();
   sky.name = 'atmosphere';
   scene.add(sky);
-  const geometry = new THREE.SphereGeometry(1, 10, 6);
+  const geometry = new THREE.BoxGeometry(1, 1, 0.03);
+  const domeGeometry = new THREE.SphereGeometry(112, 24, 12);
+  const domeColors = [];
+  const vertex = new THREE.Vector3();
+  const tint = new THREE.Color();
+  const zenith = new THREE.Color(0.38, 0.64, 1);
+  for (let i = 0; i < domeGeometry.attributes.position.count; i++) {
+    vertex.fromBufferAttribute(domeGeometry.attributes.position, i);
+    tint.setRGB(1, 1, 1).lerp(zenith, Math.max(0, vertex.y / 112));
+    domeColors.push(tint.r, tint.g, tint.b);
+  }
+  domeGeometry.setAttribute('color', new THREE.Float32BufferAttribute(domeColors, 3));
+  const domeMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+  const dome = new THREE.Mesh(domeGeometry, domeMaterial);
+  dome.name = 'sky-gradient';
+  sky.add(dome);
   const sunMaterial = new THREE.MeshBasicMaterial({ color: 0xffe6a3, fog: false, depthWrite: false });
   const moonMaterial = new THREE.MeshBasicMaterial({ color: 0xe4edff, fog: false, depthWrite: false });
   const sunDisc = new THREE.Mesh(geometry, sunMaterial);
   const moonDisc = new THREE.Mesh(geometry, moonMaterial);
-  sunDisc.scale.setScalar(3.6);
-  moonDisc.scale.setScalar(2.6);
+  sunDisc.scale.setScalar(6.5);
+  moonDisc.scale.setScalar(4.5);
   sky.add(sunDisc, moonDisc);
   const positions = [];
   // A deterministic golden-angle dome uses one small draw call, without textures.
@@ -65,11 +80,27 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
   });
   const stars = new THREE.Points(starGeometry, starMaterial);
   sky.add(stars);
+  const ambientGeometry = new THREE.BoxGeometry(1, 1, 1);
+  const clouds = cloudMaterial ? new THREE.InstancedMesh(ambientGeometry, cloudMaterial, 48) : null;
+  if (clouds) {
+    clouds.name = 'drifting-clouds';
+    clouds.frustumCulled = false;
+    clouds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    sky.add(clouds);
+  }
+  const birdMaterial = new THREE.MeshBasicMaterial({ color: 0x364355 });
+  const birds = new THREE.InstancedMesh(ambientGeometry, birdMaterial, 18);
+  birds.name = 'ambient-birds';
+  birds.frustumCulled = false;
+  birds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  sky.add(birds);
+  const transform = new THREE.Object3D();
+  const forward = new THREE.Vector3(0, 0, 1);
   const color = new THREE.Color();
   const direction = new THREE.Vector3();
   let disposed = false;
   return {
-    update(seconds, player, underground = false) {
+    update(seconds, player, underground = false, underwater = false) {
       if (disposed) return;
       const sample = sampleDay(seconds);
       const time = Number.isFinite(seconds) ? seconds : 0;
@@ -79,12 +110,16 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
       direction.set(Math.cos(angle), Math.sin(angle), Math.cos(angle) * 0.35).normalize();
       sunDisc.position.copy(direction).multiplyScalar(88);
       moonDisc.position.copy(direction).multiplyScalar(-88);
+      sunDisc.quaternion.setFromUnitVectors(forward, direction);
+      moonDisc.quaternion.copy(sunDisc.quaternion);
       sunDisc.visible = direction.y > -0.04;
       moonDisc.visible = direction.y < 0.04;
       starMaterial.opacity = sample.starsOpacity;
       stars.visible = sample.starsOpacity > 0;
       color.setHex(sample.sky);
       if (underground) color.setHex(0x26313b);
+      else if (underwater) color.setHex(0x2b6e82);
+      domeMaterial.color.copy(color);
       renderer.setClearColor(color);
       if (scene.fog) scene.fog.color.copy(color);
       daylight.intensity = underground ? 0.25 : sample.daylight;
@@ -95,6 +130,34 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
       const warmth = mixColor(0xffc28c, 0xffefd0, Math.max(0, direction.y));
       sun.color.setHex(mixColor(0xb9cfff, warmth, (sample.daylight - 0.85) / 1.55));
       if (cloudMaterial) cloudMaterial.color.setHex(mixColor(0x8798b6, 0xf6f1dc, (sample.daylight - 0.85) / 1.55));
+      if (clouds) {
+        for (let i = 0; i < 48; i++) {
+          const cluster = Math.floor(i / 3), puff = i % 3;
+          const x = ((cluster * 47 + time * 0.32 - player.x) % 192 + 192) % 192 - 96;
+          const z = ((cluster * 71 - player.z) % 192 + 192) % 192 - 96;
+          transform.position.set(x + puff * 4, 38 + cluster % 3 * 3 + (puff === 1 ? 1 : 0) - player.y, z + puff % 2 * 3);
+          transform.scale.set(9 + cluster % 4, 1.5 + puff % 2, 6 + cluster % 3);
+          transform.rotation.set(0, 0, 0);
+          transform.updateMatrix();
+          clouds.setMatrixAt(i, transform.matrix);
+        }
+        clouds.instanceMatrix.needsUpdate = true;
+      }
+      birds.visible = sample.starsOpacity < 0.5;
+      for (let i = 0; i < 6; i++) {
+        const angle = time * 0.07 + i * 0.55;
+        const x = Math.cos(angle) * (26 + i * 2), z = Math.sin(angle) * (26 + i * 2);
+        const y = 28 + i * 1.3 + Math.sin(time * 0.8 + i) * 0.5 - player.y;
+        for (let part = 0; part < 3; part++) {
+          const side = part - 1;
+          transform.position.set(x + Math.cos(angle) * side * 0.3, y, z + Math.sin(angle) * side * 0.3);
+          transform.scale.set(part === 1 ? 0.14 : 0.5, 0.065, part === 1 ? 0.5 : 0.18);
+          transform.rotation.set(0, -angle, side * Math.sin(time * 6 + i) * 0.55);
+          transform.updateMatrix();
+          birds.setMatrixAt(i * 3 + part, transform.matrix);
+        }
+      }
+      birds.instanceMatrix.needsUpdate = true;
       return sample;
     },
     dispose() {
@@ -102,6 +165,12 @@ export function createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial
       disposed = true;
       scene.remove(sky);
       geometry.dispose();
+      domeGeometry.dispose();
+      domeMaterial.dispose();
+      ambientGeometry.dispose();
+      birdMaterial.dispose();
+      birds.dispose();
+      clouds?.dispose();
       starGeometry.dispose();
       sunMaterial.dispose();
       moonMaterial.dispose();

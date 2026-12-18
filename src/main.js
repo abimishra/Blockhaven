@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { World, SIZE, HEIGHT, CHUNK, BLOCKS, DOOR, doorInfo, blockBounds, collides, moveHorizontal, moveFlight, spawn, raycast, random } from './world.js';
-import { blockShapes, isFullBlock, gateInfo, isOnLadder, orientBlock, FACTORY_RESOURCES, FACTORY_RECIPES, machineDirection, machinePorts } from './blocks.js';
+import { blockShapes, isFullBlock, gateInfo, isOnLadder, orientBlock, FACTORY_RESOURCES, FACTORY_RECIPES, machineDirection, machinePorts, SHALLOW_WATER, isWater } from './blocks.js';
 import { createSignLabels } from './sign-labels.js';
 import { createVehicles, findVehicleExit, findBoatExit } from './vehicles.js';
 import { createFactories } from './factories.js';
@@ -12,14 +12,18 @@ import { findDismount } from './riding.js';
 import { contextAction } from './context-action.js';
 import { HORSE, PET_LIMIT, ANIMAL_SPECIES, PRODUCE } from './animal-state.js';
 import { createBlockAtlas } from './textures.js';
+import { createChunkLighting } from './voxel-shading.js';
+import { createBlockParticles } from './particles.js';
 import { createInventory } from './inventory.js';
 import { openWorldLibrary } from './world-library.js';
-import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, LATEST_TERRAIN } from './terrain.js';
+import { terrainColumn, nearbyRuins, ruinSite, nearbyVillages, villageSite, nearbyOutposts, outpostSite, LATEST_TERRAIN } from './terrain.js';
 import { createTorchLighting } from './lighting.js';
 import { EditHistory } from './edit-history.js';
 import { createAtmosphere, sampleDay, DAY_LENGTH } from './atmosphere.js';
 import { createGameAudio } from './audio.js';
-import { discoverRuin, discoverVillage } from './discoveries.js';
+import { discoverRuin, discoverVillage, discoverOutpost } from './discoveries.js';
+import { PICKAXE_TIERS, collectMinedBlock, consumeBackpackItem, addBackpackItem, getItemCount, itemInfo, normalizeBlockItemId, totalBackpackCount, awardDiscoveryLoot, awardHarvestLoot } from './backpack-state.js';
+import { RECIPES, canCraft, craftRecipe, isGearOwned } from './crafting.js';
 import { createLocalId } from './local-id.js';
 import { parseLibraryBackup } from './library-backup.js';
 import { copyBlueprint, pasteBlueprint, selectionBounds, blueprintPlacement } from './blueprints.js';
@@ -148,21 +152,37 @@ async function start() {
     save();
   });
   let history = new EditHistory(world);
-  const renderer = new THREE.WebGLRenderer({ canvas: $('world'), antialias: false, powerPreference: 'low-power' });
+  const renderer = new THREE.WebGLRenderer({ canvas: $('world'), antialias: false, powerPreference: 'high-performance' });
   renderer.setClearColor(0xa6cbd0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const blastEffect = createBlastEffect(scene);
+  const particles = createBlockParticles(scene);
   let blastSoundPending = false;
-  scene.fog = new THREE.Fog(0xa6cbd0, 38, 100);
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 125);
+  scene.fog = new THREE.Fog(0xa6cbd0, 62, 152);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 185);
   camera.rotation.order = 'YXZ';
   const heldTool = createHeldTool();
-  const daylight = new THREE.HemisphereLight(0xe4f0e2, 0x7d8264, 2.4);
+  heldTool.setTier(world.playState.backpack.pickaxe);
+  const daylight = new THREE.HemisphereLight(0xdcecff, 0x79745b, 2.4);
   scene.add(daylight);
   const sun = new THREE.DirectionalLight(0xffefd0, 2.1);
   sun.position.set(45, 70, 20);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -44; sun.shadow.camera.right = 44;
+  sun.shadow.camera.top = 44; sun.shadow.camera.bottom = -44;
+  sun.shadow.camera.near = 10; sun.shadow.camera.far = 165;
+  sun.shadow.bias = -0.0008;
+  sun.shadow.normalBias = 0.03;
   scene.add(sun);
+  scene.add(sun.target);
+  const lanternLight = new THREE.PointLight(0xffcb78, 0, 14, 1.8);
+  scene.add(lanternLight);
 
   const atlas = createBlockAtlas();
   const material = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true });
@@ -245,33 +265,49 @@ async function start() {
       old.traverse(child => { if (child.isMesh) child.geometry.dispose(); });
     }
     const parts = Array.from({ length: 3 }, () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [] }));
-    for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let y = 0; y < HEIGHT; y++) {
+    const chunkLight = createChunkLighting(world, cx, cz, CHUNK);
+    const maxY = world.height ?? HEIGHT;
+    for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let y = 0; y < maxY; y++) {
       const block = world.get(x, y, z);
       if (!block) continue;
       const definition = BLOCKS[block], shapes = blockShapes(block, world, x, y, z);
-      for (const bounds of shapes) {
+      const waterBlock = isWater(block);
+      const waterTop = waterBlock && !isWater(world.get(x, y + 1, z)) ? 0.86 : 1;
+      for (const rawBounds of shapes) {
+        const bounds = waterBlock ? { min: rawBounds.min, max: [rawBounds.max[0], waterTop, rawBounds.max[2]] } : rawBounds;
         const { positions, normals, uvs, colors, indices } = parts[bounds.emissive ? 2 : Number(Boolean(definition.transparent))];
         for (const { n, v } of faces) {
           const neighbor = world.get(x + n[0], y + n[1], z + n[2]);
           const neighborDoor = doorInfo(neighbor);
           if (definition.door) {
             if (n[1] && neighborDoor && neighborDoor.orientation === definition.door.orientation && neighborDoor.open === definition.door.open) continue;
-          } else if (isFullBlock(block) && isFullBlock(neighbor) && (!BLOCKS[neighbor].transparent || definition.transparent && BLOCKS[neighbor].transparent)) continue;
+          } else if (waterBlock && isWater(neighbor)) continue;
+          else if (isFullBlock(block) && isFullBlock(neighbor) && (!BLOCKS[neighbor].transparent || definition.transparent && BLOCKS[neighbor].transparent)) continue;
           const axis = n.findIndex(value => value !== 0), plane = n[axis] > 0 ? bounds.max[axis] : bounds.min[axis];
-          if (shapes.some(other => other !== bounds &&
+          if (shapes.some(other => other !== rawBounds &&
             (n[axis] > 0 ? other.min[axis] === plane : other.max[axis] === plane) &&
-            [0, 1, 2].every(a => a === axis || other.min[a] <= bounds.min[a] && other.max[a] >= bounds.max[a]))) continue;
+            [0, 1, 2].every(a => a === axis || other.min[a] <= rawBounds.min[a] && other.max[a] >= rawBounds.max[a]))) continue;
           const tile = atlas.tileFor(block, n[1]);
           const base = positions.length / 3;
           const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
-          const shade = 0.91 + ((x * 13 + y * 3 + z * 7) % 11) * 0.008;
+          const shade = 0.96 + (((x * 13 + y * 3 + z * 7) % 11 + 11) % 11) * 0.004;
+          const shades = [];
+          const fullOpaque = isFullBlock(block) && !definition.transparent;
           for (let i = 0; i < 4; i++) {
             positions.push(x - cx * CHUNK + bounds.min[0] + v[i][0] * (bounds.max[0] - bounds.min[0]), y + bounds.min[1] + v[i][1] * (bounds.max[1] - bounds.min[1]), z - cz * CHUNK + bounds.min[2] + v[i][2] * (bounds.max[2] - bounds.min[2]));
             normals.push(...n);
             uvs.push(...atlas.uvFor(tile, ...uv[i]));
-            colors.push(shade, shade, shade);
+            if (bounds.emissive) {
+              shades.push(1);
+              colors.push(1, 1, 1);
+            } else {
+              const [r, g, b] = chunkLight(x, y, z, n, v[i], fullOpaque);
+              shades.push((r + g + b) / 3);
+              colors.push(r * shade, g * shade, b * shade);
+            }
           }
-          indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          if (shades[0] + shades[2] > shades[1] + shades[3]) indices.push(base, base + 1, base + 3, base + 1, base + 2, base + 3);
+          else indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
         }
       }
     }
@@ -286,6 +322,8 @@ async function start() {
       geometry.setIndex(indices);
       geometry.computeBoundingSphere();
       const mesh = new THREE.Mesh(geometry, part === 2 ? flameMaterial : part ? glassMaterial : material);
+      mesh.castShadow = part === 0;
+      mesh.receiveShadow = part !== 2;
       mesh.position.set(cx * CHUNK, 0, cz * CHUNK);
       group.add(mesh);
     });
@@ -299,29 +337,30 @@ async function start() {
   }
   function streamTerrain(initial = false) {
     if (!world.endless) return;
+    const radius = Number($('quality').value) < 1 ? 4 : 5;
     const cx = Math.floor(player.x / CHUNK), cz = Math.floor(player.z / CHUNK);
-    const center = `${cx},${cz}`;
+    const center = `${cx},${cz},${radius}`;
     if (center !== streamCenter) {
       streamCenter = center;
       const desired = [];
-      for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+      for (let dx = -radius; dx <= radius; dx++) for (let dz = -radius; dz <= radius; dz++) {
         desired.push({ x: cx + dx, z: cz + dz, distance: Math.max(Math.abs(dx), Math.abs(dz)) });
       }
       for (const key of chunks.keys()) {
         const [x, z] = key.split(',').map(Number);
-        if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) > 3) removeChunk(key);
+        if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) > radius) removeChunk(key);
       }
       streamQueue = desired.filter(({ x, z }) => !chunks.has(`${x},${z}`)).sort((a, b) => a.distance - b.distance);
-      world.trimChunks(player.x, player.z, 4);
+      world.trimChunks(player.x, player.z, radius + 1);
     }
-    const deadline = performance.now() + (initial ? 1000 : 5);
+    const deadline = performance.now() + (initial ? 1200 : 7);
     do {
       const next = streamQueue.shift();
       if (!next) break;
       rebuildChunk(next.x, next.z);
-    } while (streamQueue.length && (initial ? streamQueue[0].distance <= 1 : performance.now() < deadline));
+    } while (streamQueue.length && (initial ? streamQueue[0].distance <= 2 : performance.now() < deadline));
     if (!initial) {
-      const ready = chunks.has(center);
+      const ready = chunks.has(`${cx},${cz}`);
       $('coordinates').dataset.loading = String(!ready);
       $('coordinates').dataset.renderedChunks = String(chunks.size);
       $('coordinates').dataset.cachedChunks = String(world.chunks.size);
@@ -366,29 +405,31 @@ async function start() {
   sea.position.set(32, 4.65, 32);
   sea.visible = !world.endless;
   scene.add(sea);
-  const cloudMaterial = new THREE.MeshLambertMaterial({ color: 0xf6f1dc, transparent: true, opacity: 0.82 });
-  const cloudGeometry = new THREE.BoxGeometry(1, 1, 1);
-  const clouds = new THREE.Group();
-  const cloudRng = random(91);
-  for (let i = 0; i < 16; i++) {
-    const cloud = new THREE.Mesh(cloudGeometry, cloudMaterial);
-    cloud.position.set(cloudRng() * 140 - 40, 31 + cloudRng() * 10, cloudRng() * 140 - 40);
-    cloud.scale.set(6 + cloudRng() * 10, 0.8 + cloudRng(), 3 + cloudRng() * 4);
-    clouds.add(cloud);
-  }
-  scene.add(clouds);
+  const cloudMaterial = new THREE.MeshLambertMaterial({ color: 0xf6f1dc });
   const atmosphere = createAtmosphere({ scene, renderer, daylight, sun, cloudMaterial });
   function syncTimePicker() {
     $('time-of-day').value = { day: '0', sunset: '300', night: '600', sunrise: '900' }[sampleDay(world.playState.time).phase];
   }
   syncTimePicker();
-  let soundEnabled = false;
+  let soundEnabled = $('sound').value === 'on';
   const audio = createGameAudio({ onError(error) {
     console.error('Game audio failed', error);
     toast(`Sound unavailable: ${error.message}`);
     soundEnabled = false; $('sound').value = 'off';
     audio.setMuted(true);
   } });
+  audio.setMusicEnabled($('music').value === 'on');
+  function materialForBlock(id) {
+    const def = BLOCKS[id];
+    if (!def) return 'grass';
+    if (isWater(id) || def.texture === 'water') return 'water';
+    if (def.texture === 'gem' || def.texture === 'glass' || def.texture === 'ice') return 'crystal';
+    if (def.name === 'Snow') return 'snow';
+    if (def.texture === 'sand') return 'sand';
+    if (['log', 'planks', 'door', 'books', 'crate'].includes(def.texture)) return 'wood';
+    if (['noise', 'cobble', 'moss', 'brick', 'tiles', 'marble', 'metal', 'ore', 'concrete', 'machine'].includes(def.texture)) return 'stone';
+    return 'grass';
+  }
   async function resumeAudio() {
     if (soundEnabled && !await audio.enable()) {
       soundEnabled = false; $('sound').value = 'off';
@@ -400,11 +441,14 @@ async function start() {
     if (soundEnabled) { await resumeAudio(); audio.play('friend'); }
     else { audio.setMuted(true); await audio.suspend(); }
   });
+  $('music').addEventListener('change', event => {
+    audio.setMusicEnabled(event.target.value === 'on');
+  });
   $('time-of-day').addEventListener('change', event => {
     world.playState.time = Number(event.target.value);
     markDirty(); save();
   });
-  const selection = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005, 1.005, 1.005)), new THREE.LineBasicMaterial({ color: 0xf6f4ce }));
+  const selection = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.006, 1.006, 1.006)), new THREE.LineBasicMaterial({ color: 0x18231e }));
   selection.visible = false;
   scene.add(selection);
   let creatureAnchor = { x: player.x, z: player.z };
@@ -493,7 +537,10 @@ async function start() {
   });
   const canvas = $('world');
   function resize() {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * Number($('quality').value));
+    const q = Number($('quality').value);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * q);
+    renderer.shadowMap.enabled = q >= 1;
+    sun.castShadow = q >= 1;
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -521,7 +568,7 @@ async function start() {
   function pause() {
     resumeAfterInventory = false;
     resumeAfterUtility = false;
-    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog']) if ($(id).open) $(id).close();
+    for (const id of ['friends-dialog', 'journal-dialog', 'sign-dialog', 'garage-dialog', 'factory-dialog', 'farm-dialog', 'blast-dialog', 'animals-dialog', 'stickers-dialog', 'lessons-dialog', 'backpack-dialog', 'craft-dialog']) if ($(id).open) $(id).close();
     inventory.close();
     playing = false;
     tutorial.setPaused(true);
@@ -656,9 +703,10 @@ async function start() {
     }));
     $('friends-count').textContent = `${records.length} / 3 companions`;
   }
-  function openUtilityDialog(id, render) {
-    if (!playing) return;
+  function openUtilityDialog(id, render, { allowPaused = false } = {}) {
+    if (!playing && !allowPaused) return;
     resumeAfterUtility = true; playing = false;
+    tutorial.setPaused(true);
     releaseInput(); audio.suspend();
     if (document.pointerLockElement) document.exitPointerLock();
     render();
@@ -758,25 +806,147 @@ async function start() {
     releaseInput(); updateFlightUI(); snapshotAnimals(); markDirty();
     toast(`You hopped off ${horse.name}.`);
   }
-  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers']) {
+  for (const name of ['friends', 'journal', 'sign', 'garage', 'factory', 'farm', 'blast', 'animals', 'stickers', 'backpack', 'craft']) {
     $(`${name}-close`).addEventListener('click', () => $(`${name}-dialog`).close());
     $(`${name}-dialog`).addEventListener('close', () => {
+      if (document.querySelector('dialog[open]')) return;
       playing = resumeAfterUtility; resumeAfterUtility = false;
-      if (playing) { captureMouse(); resumeAudio(); }
+      if (playing) { tutorial.setPaused(false); captureMouse(); resumeAudio(); }
     });
   }
+  let craftCategory = 'All';
+  const searchedCrates = new Set();
+  function syncBackpackUI() {
+    const bp = world.playState.backpack;
+    $('backpack-toggle').textContent = `Backpack (${totalBackpackCount(bp)})`;
+    $('mode-badge').textContent = bp.mode === 'adventure' ? 'ADVENTURE' : 'CREATIVE';
+    heldTool.setTier(bp.pickaxe);
+  }
+  function renderBackpack() {
+    const bp = world.playState.backpack;
+    const entries = Object.entries(bp.items).sort((a, b) => b[1] - a[1]);
+    $('backpack-summary').textContent = `${totalBackpackCount(bp)} items across ${entries.length} slots. Tap any block to equip it to your active quick slot.`;
+    $('play-mode').value = bp.mode;
+    const tier = PICKAXE_TIERS[bp.pickaxe] || PICKAXE_TIERS.wood;
+    const pills = [
+      `${tier.name} (reach ${tier.reach}, ${tier.oreYield}× ores)`,
+      bp.compass ? "Explorer's Compass: active" : 'Compass: craftable',
+      bp.lanternCharm ? 'Lantern Charm: glowing' : 'Lantern Charm: craftable',
+    ];
+    $('backpack-gear').replaceChildren(...pills.map(text => {
+      const span = document.createElement('span');
+      span.className = 'gear-pill'; span.textContent = text; return span;
+    }));
+    $('backpack-empty').hidden = entries.length > 0;
+    $('backpack-grid').replaceChildren(...entries.map(([key, count]) => {
+      const info = itemInfo(key);
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'bp-slot';
+      btn.innerHTML = `<span class="bp-swatch" style="background:${info?.color || '#888'}"></span><span class="bp-name">${info?.name || key}</span><span class="bp-count">×${count}</span>`;
+      btn.addEventListener('click', () => {
+        if (info?.blockId) {
+          const existing = builder.slots.indexOf(info.blockId);
+          if (existing >= 0) builder.active = existing;
+          else builder.slots[builder.active] = info.blockId;
+          selected = info.blockId;
+          renderHotbar(); inventory.select(selected); markDirty();
+          $('backpack-message').textContent = `Equipped ${info.name} to slot ${builder.active + 1}.`;
+        } else {
+          $('backpack-message').textContent = `${info?.name || key} (${info?.category || 'Material'}) — use it at the Crafting Bench!`;
+        }
+      });
+      return btn;
+    }));
+  }
+  function renderCraft() {
+    const bp = world.playState.backpack;
+    const categories = ['All', 'Basics', 'Smelting', 'Tools & Gear', 'Building & Kits'];
+    $('craft-tabs').replaceChildren(...categories.map(cat => {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = cat;
+      btn.setAttribute('aria-pressed', String(cat === craftCategory));
+      btn.addEventListener('click', () => { craftCategory = cat; renderCraft(); });
+      return btn;
+    }));
+    const visible = RECIPES.filter(r => craftCategory === 'All' || r.category === craftCategory);
+    $('craft-list').replaceChildren(...visible.map(recipe => {
+      const ready = canCraft(bp, recipe.id, 1);
+      const owned = isGearOwned(bp, recipe);
+      const card = document.createElement('div');
+      card.className = `craft-card${ready ? ' craft-ready' : ''}`;
+      const outLabel = recipe.gear ? 'Upgrade' : `×${recipe.output[1]}`;
+      card.innerHTML = `<div class="craft-head"><strong>${recipe.name}</strong><span>${owned ? '✓ Owned' : outLabel}</span></div><p class="craft-desc">${recipe.description}</p>`;
+      const ingRow = document.createElement('div');
+      ingRow.className = 'craft-ingredients';
+      for (const [key, need] of recipe.inputs) {
+        const have = getItemCount(bp, key), info = itemInfo(key);
+        const pill = document.createElement('span');
+        pill.className = `craft-ing ${have >= need ? 'ok' : 'missing'}`;
+        pill.textContent = `${info?.name || key} ${have}/${need}`;
+        ingRow.append(pill);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'craft-actions';
+      const craftOne = document.createElement('button');
+      craftOne.type = 'button'; craftOne.textContent = owned ? 'Equipped' : 'Craft';
+      craftOne.disabled = !ready;
+      craftOne.addEventListener('click', () => {
+        const res = craftRecipe(bp, recipe.id, 1);
+        $('craft-message').textContent = res.error || `Crafted ${res.crafted}${res.count > 1 ? ` ×${res.count}` : ''}!`;
+        if (!res.error) { audio.play('craft'); syncBackpackUI(); markDirty(); save(); }
+        renderCraft();
+      });
+      actions.append(craftOne);
+      if (!recipe.gear) {
+        const craftFive = document.createElement('button');
+        craftFive.type = 'button'; craftFive.textContent = 'Craft ×5';
+        craftFive.disabled = !canCraft(bp, recipe.id, 5);
+        craftFive.addEventListener('click', () => {
+          const res = craftRecipe(bp, recipe.id, 5);
+          $('craft-message').textContent = res.error || `Crafted ${res.crafted} ×${res.count}!`;
+          if (!res.error) { audio.play('craft'); syncBackpackUI(); markDirty(); save(); }
+          renderCraft();
+        });
+        actions.append(craftFive);
+      }
+      card.append(ingRow, actions);
+      return card;
+    }));
+  }
+  function openBackpack(options) { openUtilityDialog('backpack-dialog', () => { renderBackpack(); $('backpack-message').textContent = ''; }, options); }
+  function openCraft(options) { openUtilityDialog('craft-dialog', () => { renderCraft(); $('craft-message').textContent = ''; }, options); }
+  $('backpack-toggle').addEventListener('click', () => openBackpack());
+  $('craft-toggle').addEventListener('click', () => openCraft());
+  $('backpack-to-craft').addEventListener('click', () => {
+    $('backpack-dialog').close();
+    openCraft({ allowPaused: true });
+  });
+  $('craft-to-backpack').addEventListener('click', () => {
+    $('craft-dialog').close();
+    openBackpack({ allowPaused: true });
+  });
+  $('play-mode').addEventListener('change', event => {
+    world.playState.backpack.mode = event.target.value === 'adventure' ? 'adventure' : 'creative';
+    syncBackpackUI(); markDirty(); save();
+    $('backpack-message').textContent = world.playState.backpack.mode === 'adventure'
+      ? 'Adventure mode: placing blocks uses items from your backpack.'
+      : 'Creative mode: unlimited building while still collecting everything you mine.';
+  });
+  syncBackpackUI();
   function openJournal() {
     openUtilityDialog('journal-dialog', () => {
       const discoveries = world.playState.discoveries;
       $('discovery-count').textContent = `${discoveries.length} landmark${discoveries.length === 1 ? '' : 's'} discovered`;
-      const next = world.terrain >= 3 ? nearbyVillages(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id))
-        : world.terrain >= 2 && nearbyRuins(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id));
+      const next = (world.terrain >= 5 && nearbyOutposts(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id)))
+        || (world.terrain >= 3 && nearbyVillages(world.seed, player.x, player.z, world.terrain).find(site => !discoveries.includes(site.id)))
+        || (world.terrain >= 2 && nearbyRuins(world.seed, player.x, player.z).find(site => !discoveries.includes(site.id)));
       $('journal-hint').textContent = world.terrain < 2
         ? 'This world keeps its original terrain. Choose Randomize world in the menu to find ruins.'
         : next ? `Exploration hint: ${next.name} near X ${next.x}, Z ${next.z}. Approach the structure to discover it.`
           : 'You found all the nearby landmarks. Explore farther for more.';
       $('journal-list').replaceChildren(...discoveries.slice(-50).reverse().map(id => {
-        const [rx, rz] = id.replace(/^v:/, '').split(',').map(Number), site = id.startsWith('v:') ? villageSite(world.seed, rx, rz) : ruinSite(world.seed, rx, rz);
+        const [rx, rz] = id.replace(/^[vo]:/, '').split(',').map(Number);
+        const site = id.startsWith('o:') ? outpostSite(world.seed, rx, rz) : id.startsWith('v:') ? villageSite(world.seed, rx, rz, world.terrain) : ruinSite(world.seed, rx, rz);
         const item = document.createElement('li');
         item.textContent = `${site.name} - ${site.biome} - ${site.x} / ${site.y} / ${site.z}`;
         return item;
@@ -903,9 +1073,13 @@ async function start() {
   });
   for (const action of ['water', 'harvest']) $(`farm-${action}`).addEventListener('click', () => {
     if (!farmCell) return;
+    const cropBefore = farming.inspect(...farmCell);
     const result = farming[action](...farmCell);
     $('farm-message').textContent = result.error || result.message;
-    if (!result.error) { farming.refresh(); markDirty(); save(); gameEvents.emit(action === 'harvest' ? 'harvest' : 'water'); }
+    if (!result.error) {
+      if (action === 'harvest' && cropBefore) { awardHarvestLoot(world.playState.backpack, cropBefore.kind); syncBackpackUI(); audio.play('pickup'); }
+      farming.refresh(); markDirty(); save(); gameEvents.emit(action === 'harvest' ? 'harvest' : 'water');
+    }
     renderFarm();
   });
   $('factory-resource').addEventListener('change', event => {
@@ -937,12 +1111,13 @@ async function start() {
     flightY = player.y;
     markDirty();
     updateFlightUI();
+    audio.play('fly');
     if (builder.flying) gameEvents.emit('fly');
     toast(builder.flying ? (touch ? 'Flight on. Tap ↑ / ↓, or hold keyboard arrows, to change height.' : 'Flight on. Hold ↑ / ↓ to change height. WASD to move.') : 'Flight off. Gravity is back.');
   }
   function changeHeight(direction) {
     if (!playing || !builder.flying) return;
-    flightY = THREE.MathUtils.clamp(flightY + direction, 1, HEIGHT + 3);
+    flightY = THREE.MathUtils.clamp(flightY + direction, 1, (world.height ?? HEIGHT) + 3);
     gameEvents.emit(direction > 0 ? 'fly-up' : 'fly-down');
   }
   function jumpOrRise() {
@@ -971,7 +1146,7 @@ async function start() {
       if (!event.repeat) restoreEdit(event.code === 'KeyY' || event.shiftKey);
       return;
     }
-    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH', 'KeyQ'].includes(event.code)) {
+    if (['KeyB', 'KeyF', 'KeyE', 'KeyP', 'KeyJ', 'KeyH', 'KeyQ', 'KeyI', 'KeyC'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
         if (event.code === 'KeyB') inventory.open();
@@ -981,6 +1156,8 @@ async function start() {
         if (event.code === 'KeyJ') openJournal();
         if (event.code === 'KeyH') openAnimals();
         if (event.code === 'KeyQ') openStickers();
+        if (event.code === 'KeyI') openBackpack();
+        if (event.code === 'KeyC') openCraft();
       }
       return;
     }
@@ -1069,7 +1246,8 @@ async function start() {
   });
   function findTarget() {
     const direction = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
-    return raycast(world, [player.x, player.y + 1.58, player.z], direction.toArray());
+    const reach = PICKAXE_TIERS[world.playState.backpack?.pickaxe]?.reach ?? 6;
+    return raycast(world, [player.x, player.y + 1.58, player.z], direction.toArray(), reach);
   }
   function interact(build) {
     if (!playing) return;
@@ -1083,11 +1261,18 @@ async function start() {
       const cell = hit.cell.map((v, i) => v + hit.normal[i]);
       if (!world.inBounds(...cell)) { toast('You reached the build-height or coordinate limit.'); return; }
       const orientation = ((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4;
+      const bp = world.playState.backpack;
+      const adventureKey = bp.mode === 'adventure' ? `b:${normalizeBlockItemId(selected) ?? selected}` : null;
+      if (adventureKey && getItemCount(bp, adventureKey) < 1) {
+        toast(`No ${BLOCKS[selected].name} in your backpack. Mine or craft some, or switch to Creative mode.`);
+        return;
+      }
       if (BLOCKS[selected].spawnVehicle) {
         const type = BLOCKS[selected].spawnVehicle === true ? 'rover' : BLOCKS[selected].spawnVehicle;
         const result = vehicles.spawn(cell[0] + 0.5, cell[1] + 0.01, cell[2] + 0.5, player.yaw, createLocalId(), player, type);
         if (result.error) { toast(result.error); return; }
-        snapshotVehicles(); markDirty(); gameEvents.emit(VEHICLE_TYPES[type].boat ? 'boat-placed' : 'vehicle-placed');
+        if (adventureKey) { consumeBackpackItem(bp, adventureKey, 1); syncBackpackUI(); }
+        snapshotVehicles(); markDirty(); audio.play('build', 'wood'); gameEvents.emit(VEHICLE_TYPES[type].boat ? 'boat-placed' : 'vehicle-placed');
         toast(`${VEHICLE_TYPES[type].name} ready! Walk near it, then tap ${VEHICLE_TYPES[type].boat ? 'Row boat' : 'Drive vehicle'} or press E.`);
         return;
       }
@@ -1098,8 +1283,10 @@ async function start() {
       if (selected === DOOR) {
         const result = history.run(() => world.placeDoor(...cell, orientation, player));
         if (result.error) { toast(result.error); return; }
+        if (adventureKey) { consumeBackpackItem(bp, adventureKey, 1); syncBackpackUI(); }
         rebuildCells(result.cells);
-        audio.play('build');
+        particles.burst(cell, BLOCKS[selected].color, 10);
+        audio.play('build', materialForBlock(selected));
         gameEvents.emit('build');
         return;
       }
@@ -1110,16 +1297,28 @@ async function start() {
       }
       const result = history.run(() => world.placeObject(...cell, selected, facing, player));
       if (result.error) { toast(result.error); return; }
-      rebuildCells(result.cells); audio.play('build');
+      if (adventureKey) { consumeBackpackItem(bp, adventureKey, 1); syncBackpackUI(); }
+      rebuildCells(result.cells);
+      particles.burst(cell, BLOCKS[selected].color, 10);
+      audio.play('build', materialForBlock(selected));
       gameEvents.emit('build');
       if (BLOCKS[selected].crop) gameEvents.emit('plant');
       if (BLOCKS[selected].machine) gameEvents.emit('build-machine');
     } else {
+      const minedId = world.get(...hit.cell);
       const machine = factories.inspect(...hit.cell);
       const result = history.run(() => world.mine(...hit.cell));
       if (result.error) { toast(result.error); return; }
       rebuildCells(result.cells);
-      audio.play('mine');
+      particles.burst(hit.cell, BLOCKS[minedId]?.color || '#98a3a2', 16);
+      audio.play('mine', materialForBlock(minedId));
+      const collected = collectMinedBlock(world.playState.backpack, minedId);
+      if (collected.length) {
+        syncBackpackUI();
+        if (collected.some(item => item.key.startsWith('i:') || item.count > 1)) {
+          toast(`Collected ${collected.map(i => `${i.name} ×${i.count}`).join(' + ')}`);
+        }
+      }
       gameEvents.emit('mine');
       if (machine) toast('Machine removed. Its cargo, storage and progress were cleared; block Undo does not restore production.');
     }
@@ -1131,6 +1330,40 @@ async function start() {
     if (ridingId) { dismountHorse(); return; }
     const hit = findTarget();
     const definition = hit && BLOCKS[world.get(...hit.cell)];
+    if (definition?.furniture === 'workbench' || definition?.furniture === 'oven') {
+      openCraft();
+      return;
+    }
+    if (definition?.furniture === 'bed') {
+      world.playState.time = 960; // Peaceful sunrise
+      syncTimePicker(); markDirty(); save();
+      audio.play('friend');
+      toast('Rested peacefully until morning sunrise!');
+      return;
+    }
+    if (definition?.furniture === 'crate') {
+      const crateKey = hit.cell.join(',');
+      if (searchedCrates.has(crateKey)) {
+        toast('This supply crate is already empty. Mine it to pack it into your backpack!');
+        return;
+      }
+      searchedCrates.add(crateKey);
+      const bp = world.playState.backpack;
+      const hashSeed = Math.abs(hit.cell[0] * 31 + hit.cell[1] * 17 + hit.cell[2] * 13);
+      const cache = [
+        [['i:iron_ingot', 2], ['i:coal', 3]],
+        [['i:copper_ingot', 2], ['i:crystal_shard', 2]],
+        [['i:gold_ingot', 1], ['i:coal', 4]],
+        [['i:stick', 4], ['i:iron_ingot', 2]],
+      ][hashSeed % 4];
+      const found = [];
+      for (const [k, n] of cache) {
+        if (addBackpackItem(bp, k, n) > 0) found.push(`${itemInfo(k).name} ×${n}`);
+      }
+      heldTool.swing(); syncBackpackUI(); markDirty(); save(); audio.play('pickup');
+      toast(`Found supplies in crate: ${found.join(' + ')}!`);
+      return;
+    }
     if (definition?.blast) {
       blastCell = [...hit.cell];
       openUtilityDialog('blast-dialog', () => {
@@ -1347,6 +1580,8 @@ async function start() {
     history = new EditHistory(world, 100, (...args) => vehicles.blocksCell(...args)); updateHistoryUI();
     blueprintCorners = []; blueprintActive = false; $('blueprint-panel').hidden = true;
     syncTimePicker();
+    searchedCrates.clear();
+    syncBackpackUI();
     renderHotbar(); inventory.select(selected); updateFlightUI(); updateStickerButton();
     stickerQueue.length = 0; clearTimeout(stickerTimer); stickerTimer = null; $('sticker-pop').hidden = true;
     $('world-name').textContent = activeWorldName;
@@ -1452,7 +1687,7 @@ async function start() {
       if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
       return;
     }
-    if (swimming && !wasSwimming) gameEvents.emit('swim');
+    if (swimming && !wasSwimming) { audio.play('splash', 'water'); gameEvents.emit('swim'); }
     wasSwimming = swimming;
     if (swimming) {
       const up = keys.has('Space') || keys.has('ArrowUp') || actionPointers.has($('jump')) || jumpQueued;
@@ -1463,15 +1698,21 @@ async function start() {
       if (pushed && forward > 0.1) velocity = SWIM.hop;
       jumpQueued = false;
     }
-    if (jumpQueued && grounded) { velocity = 8.5; grounded = false; gameEvents.emit('jump'); }
+    if (jumpQueued && grounded) { velocity = 8.5; grounded = false; audio.play('jump'); gameEvents.emit('jump'); }
     jumpQueued = false;
     if (isOnLadder(world, player) && forward > 0.1) velocity = 3;
     else if (!swimming) velocity = Math.max(velocity - 23 * dt, isOnLadder(world, player) ? -2 : -Infinity);
     const dy = velocity * dt;
+    const wasGrounded = grounded;
+    const fallSpeed = velocity;
     player.y += dy;
     if (collides(world, player) || vehicles.playerCollides(player)) {
       player.y -= dy;
       grounded = dy < 0;
+      if (grounded && !wasGrounded && fallSpeed < -3.2) {
+        const below = world.get(Math.floor(player.x), Math.floor(player.y - 0.1), Math.floor(player.z));
+        audio.play('land', materialForBlock(below));
+      }
       velocity = 0;
     } else grounded = false;
     if (player.x !== startX || player.y !== startY || player.z !== startZ) markDirty();
@@ -1482,10 +1723,11 @@ async function start() {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     streamTerrain();
+    particles.update(dt);
     if (playing) {
       accumulator += dt;
       while (accumulator >= 1 / 120) { physics(1 / 120); accumulator -= 1 / 120; }
-      if (world.endless && world.chunks.size > 128) world.trimChunks(player.x, player.z, 4);
+      if (world.endless && world.chunks.size > 256) world.trimChunks(player.x, player.z, 6);
       creatureTime += dt;
       factories.update(dt);
       if (farming.update(dt)) markDirty();
@@ -1498,7 +1740,9 @@ async function start() {
       creatures.update(dt, creatureTime, player);
       animals.update(dt, creatureTime, player);
       const moving = Math.hypot(player.x - previousPosition.x, player.z - previousPosition.y) > 0.001;
-      audio.step(dt, moving, grounded && !builder.flying);
+      const underBlock = world.get(Math.floor(player.x), Math.floor(player.y - 0.1), Math.floor(player.z));
+      const inWaterFeet = inWater(world, player);
+      audio.step(dt, moving, (grounded || inWaterFeet) && !builder.flying, inWaterFeet ? 'water' : materialForBlock(underBlock));
       if (creatures.getNearby(player) && Math.floor(creatureTime / 12) !== Math.floor((creatureTime - dt) / 12)) audio.play('call');
       heldTool.update(dt, moving);
       camera.position.set(player.x, player.y + 1.58, player.z);
@@ -1540,23 +1784,27 @@ async function start() {
         $('biome-name').textContent = world.endless ? terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).biome : 'Original island';
         if (world.endless) {
           sea.position.set(player.x, 4.65, player.z);
-          clouds.position.set(Math.floor(player.x / 96) * 96, 0, Math.floor(player.z / 96) * 96);
         }
-        $('target-label').textContent = target ? BLOCKS[world.get(...target.cell)].name : '';
-        const door = target && doorInfo(world.get(...target.cell));
-        const gate = target && gateInfo(world.get(...target.cell));
-        const sign = target && BLOCKS[world.get(...target.cell)].sign;
-        const machine = target && BLOCKS[world.get(...target.cell)].machine;
-        const crop = target && BLOCKS[world.get(...target.cell)].crop;
-        const blast = target && BLOCKS[world.get(...target.cell)].blast;
-        const trough = target && BLOCKS[world.get(...target.cell)].trough;
-        const stand = target && BLOCKS[world.get(...target.cell)].farmStand;
+        const targetId = target ? world.get(...target.cell) : 0;
+        const targetDef = target ? BLOCKS[targetId] : null;
+        $('target-label').textContent = targetDef ? targetDef.name : '';
+        const door = target && doorInfo(targetId);
+        const gate = target && gateInfo(targetId);
+        const sign = targetDef?.sign;
+        const machine = targetDef?.machine;
+        const crop = targetDef?.crop;
+        const blast = targetDef?.blast;
+        const trough = targetDef?.trough;
+        const stand = targetDef?.farmStand;
+        const bench = targetDef?.furniture === 'workbench' || targetDef?.furniture === 'oven';
+        const bed = targetDef?.furniture === 'bed';
+        const crate = targetDef?.furniture === 'crate';
         const produce = !drivingId && !ridingId && !door && !gate && animals.readyProduce(player);
         const horse = !drivingId && !ridingId && animals.nearbyHorse(player);
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
         if (farmAnimal) gameEvents.emit('near-animal');
-        const action = contextAction({ drivingId, ridingId, blast, stand, trough, crop, machine, sign, gate, door,
+        const action = contextAction({ drivingId, ridingId, blast, bench, bed, crate, stand, trough, crop, machine, sign, gate, door,
           produce: produce && PRODUCE[produce.produce].name, horse, car: car && { boat: Boolean(VEHICLE_TYPES[car.type].boat) }, farmAnimal });
         $('use-door').hidden = !action;
         if (action) $('use-door').textContent = action;
@@ -1566,10 +1814,47 @@ async function start() {
         $('friends-toggle').textContent = `Friends (${creatures.snapshot().length}/3)`;
         $('animals-toggle').textContent = `Animals (${animals.snapshot().length}/${PET_LIMIT})`;
         const discovered = discoverRuin(world, player);
-        if (discovered) { markDirty(); toast(`Discovered: ${discovered.name}. Added to your journal!`); audio.play('friend'); gameEvents.emit('ruin'); }
+        if (discovered) {
+          const loot = awardDiscoveryLoot(world.playState.backpack, 'ruin');
+          syncBackpackUI(); markDirty();
+          toast(`Discovered: ${discovered.name}! Found ${loot.map(l => `${l.name} ×${l.count}`).join(' + ')}.`);
+          audio.play('friend'); gameEvents.emit('ruin');
+        }
         const village = discoverVillage(world, player);
-        if (village) { markDirty(); toast(`Discovered editable village: ${village.name}. Added to journal!`); audio.play('friend'); gameEvents.emit('village'); }
+        if (village) {
+          const loot = awardDiscoveryLoot(world.playState.backpack, 'village');
+          syncBackpackUI(); markDirty();
+          toast(`Discovered village: ${village.name}! Gifted ${loot.map(l => `${l.name} ×${l.count}`).join(' + ')}.`);
+          audio.play('friend'); gameEvents.emit('village');
+        }
+        const outpost = discoverOutpost(world, player);
+        if (outpost) {
+          const loot = awardDiscoveryLoot(world.playState.backpack, 'outpost');
+          syncBackpackUI(); markDirty();
+          toast(`Discovered outpost: ${outpost.name}! Found ${loot.map(l => `${l.name} ×${l.count}`).join(' + ')}.`);
+          audio.play('friend');
+        }
         $('journal-toggle').textContent = `Journal (${world.playState.discoveries.length})`;
+        if (world.playState.backpack.compass && world.endless && world.terrain >= 2) {
+          const candidates = [
+            ...(world.terrain >= 5 ? nearbyOutposts(world.seed, player.x, player.z) : []),
+            ...(world.terrain >= 3 ? nearbyVillages(world.seed, player.x, player.z, world.terrain) : []),
+            ...nearbyRuins(world.seed, player.x, player.z),
+          ].filter(s => !world.playState.discoveries.includes(s.id));
+          candidates.sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
+          const nearest = candidates[0];
+          if (nearest) {
+            const dx = nearest.x - player.x, dz = nearest.z - player.z;
+            const dist = Math.round(Math.hypot(dx, dz));
+            const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+            const idx = (Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) + 8) % 8;
+            $('compass-hud').textContent = `✦ ${nearest.name} · ${dist}m ${dirs[idx]}`;
+          } else {
+            $('compass-hud').textContent = '✦ All nearby landmarks found';
+          }
+        } else {
+          $('compass-hud').textContent = '';
+        }
         hudTick = now;
       }
     } else {
@@ -1583,11 +1868,18 @@ async function start() {
         camera.lookAt(player.x, player.y, player.z);
       }
     }
-    const underground = world.endless && player.y + 2 < terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z)).height;
-    const day = atmosphere.update(world.playState.time, player, underground);
+    const underground = world.endless && player.y + 2 < terrainColumn(world.seed, Math.floor(player.x), Math.floor(player.z), world.terrain).height;
+    const underwater = eyeInWater(world, camera.position.x, camera.position.y, camera.position.z);
+    const day = atmosphere.update(world.playState.time, player, underground, underwater);
+    if (scene.fog) {
+      scene.fog.near = underwater ? 2 : 62;
+      scene.fog.far = underwater ? 18 : 152;
+    }
+    lanternLight.position.set(player.x, player.y + 1.2, player.z);
+    lanternLight.intensity = world.playState.backpack.lanternCharm && (underground || day.starsOpacity > 0.2) ? 6.5 : 0;
+    if (playing) audio.updateMusic(dt, { phase: day.phase, underground });
     $('day-phase').textContent = day.phase;
     $('day-phase').dataset.time = world.playState.time.toFixed(2);
-    clouds.position.x = Math.sin(now * 0.00002) * 4;
     previousPosition.set(player.x, player.z);
     renderer.render(scene, camera);
     if (playing && !drivingId && !ridingId) {

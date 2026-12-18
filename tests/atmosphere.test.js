@@ -73,10 +73,31 @@ test('atmosphere follows player and persisted time, dims caves, and disposes onl
   atmosphere.update(0, player);
   assert.ok(position.equals(sun.position));
   assert.equal(sky.visible, true);
+  const clouds = sky.getObjectByName('drifting-clouds');
+  const birds = sky.getObjectByName('ambient-birds');
+  const matrix = new THREE.Matrix4(), positionInSky = new THREE.Vector3();
+  for (let i = 0; i < clouds.count; i++) {
+    clouds.getMatrixAt(i, matrix);
+    positionInSky.setFromMatrixPosition(matrix);
+    assert.ok(Math.abs(positionInSky.x) <= 108 && Math.abs(positionInSky.z) <= 99, 'clouds stay around remote players');
+    assert.ok(positionInSky.y + player.y >= 38 && positionInSky.y + player.y <= 45);
+  }
+  const cloudPositions = clouds.instanceMatrix.array.slice();
+  const birdPositions = birds.instanceMatrix.array.slice();
+  atmosphere.update(10, player);
+  assert.notDeepEqual(clouds.instanceMatrix.array, cloudPositions);
+  assert.notDeepEqual(birds.instanceMatrix.array, birdPositions);
+  const advancedClouds = clouds.instanceMatrix.array.slice();
+  atmosphere.update(10, player);
+  assert.deepEqual(clouds.instanceMatrix.array, advancedClouds, 'paused time freezes wind');
+  atmosphere.update(600, player);
+  assert.equal(birds.visible, false);
+  atmosphere.update(0, player);
+  assert.equal(birds.visible, true);
   const resources = new Set();
   sky.traverse(child => {
     if (child.geometry) resources.add(child.geometry);
-    if (child.material) resources.add(child.material);
+    if (child.material && child.material !== cloudMaterial) resources.add(child.material);
   });
   let disposals = 0;
   for (const resource of resources) resource.addEventListener('dispose', () => disposals++);

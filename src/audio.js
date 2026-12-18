@@ -8,17 +8,41 @@ const sounds = {
   step: [[95, 55, 0, 0.075, 0.035, 'triangle']],
   blast: [[110, 45, 0, 0.25, 0.04, 'triangle'], [240, 90, 0.03, 0.2, 0.025, 'sine']],
   cheer: [[523, 523, 0, 0.12, 0.03, 'sine'], [659, 659, 0.1, 0.12, 0.03, 'sine'], [784, 988, 0.2, 0.25, 0.03, 'sine']],
+  jump: [[130, 195, 0, 0.09, 0.028, 'sine']],
+  land: [[92, 46, 0, 0.11, 0.048, 'triangle']],
+  splash: [[190, 110, 0, 0.16, 0.03, 'sine']],
+  craft: [[330, 440, 0, 0.14, 0.038, 'triangle'], [523.25, 659.25, 0.08, 0.22, 0.03, 'sine']],
+  pickup: [[523.25, 659.25, 0, 0.11, 0.028, 'sine']],
+  fly: [[180, 240, 0, 0.12, 0.022, 'sine']],
 };
 
+const MATERIAL_FOLEY = {
+  grass: { filter: 1450, q: 0.9, noiseDur: 0.085, noiseGain: 0.13, bodyFrom: 115, bodyTo: 65, bodyGain: 0.04 },
+  stone: { filter: 920, q: 1.8, noiseDur: 0.07, noiseGain: 0.15, bodyFrom: 190, bodyTo: 95, bodyGain: 0.065 },
+  wood: { filter: 680, q: 2.2, noiseDur: 0.065, noiseGain: 0.11, bodyFrom: 165, bodyTo: 105, bodyGain: 0.085 },
+  sand: { filter: 2200, q: 0.7, noiseDur: 0.11, noiseGain: 0.14, bodyFrom: 90, bodyTo: 55, bodyGain: 0.025 },
+  snow: { filter: 2600, q: 0.65, noiseDur: 0.1, noiseGain: 0.12, bodyFrom: 105, bodyTo: 68, bodyGain: 0.02 },
+  water: { filter: 1150, q: 1.3, noiseDur: 0.18, noiseGain: 0.16, bodyFrom: 240, bodyTo: 120, bodyGain: 0.035 },
+  crystal: { filter: 2800, q: 2.6, noiseDur: 0.09, noiseGain: 0.08, bodyFrom: 740, bodyTo: 880, bodyGain: 0.045 },
+};
+
+const MUSIC_PHRASES = [
+  [[261.63, 329.63, 392.0], [293.66, 392.0, 493.88], [220.0, 329.63, 392.0], [174.61, 261.63, 329.63]],
+  [[196.0, 293.66, 392.0], [220.0, 329.63, 440.0], [174.61, 261.63, 392.0], [261.63, 329.63, 493.88]],
+  [[329.63, 392.0, 523.25], [293.66, 392.0, 493.88], [261.63, 329.63, 440.0], [196.0, 293.66, 392.0]],
+];
+
 /**
- * Original short synth sounds, initially muted. Only gesture-driven enable()
- * opens/resumes audio. enable(), suspend() and dispose() resolve success booleans;
- * failures go to onError (or the console), never rejected background promises.
+ * Natural acoustic Web Audio soundscape & Foley, initially muted. Only gesture-driven
+ * enable() opens/resumes audio. enable(), suspend() and dispose() resolve success
+ * booleans; failures go to onError (or the console), never rejected background promises.
  * After suspend(), call enable() on the next play gesture.
  */
 export function createGameAudio({ onError } = {}) {
-  let context, master, muted = true, paused = true, disposed = false, stride = 0, revision = 0;
+  let context, master, noiseBuffer, muted = true, paused = true, disposed = false, stride = 0, revision = 0;
+  let musicEnabled = true, musicCooldown = 3.5, phraseIndex = 0, chordIndex = 0;
   const voices = new Set();
+  const musicVoices = new Set();
   const lastPlayed = new Map();
   function report(error) {
     if (!onError) console.error('Game audio failed', error);
@@ -31,6 +55,90 @@ export function createGameAudio({ onError } = {}) {
     try { await action(); return true; }
     catch (error) { report(error); return false; }
   }
+  function hasRichWebAudio() {
+    return Boolean(context && typeof context.createBiquadFilter === 'function' && typeof context.createBuffer === 'function' && typeof context.createBufferSource === 'function');
+  }
+  function ensureNoiseBuffer() {
+    if (noiseBuffer || !hasRichWebAudio()) return noiseBuffer;
+    const rate = context.sampleRate || 44100;
+    const length = Math.floor(rate * 1.2);
+    const buffer = context.createBuffer(1, length, rate);
+    const data = buffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.12) * 1.6));
+    }
+    noiseBuffer = buffer;
+    return buffer;
+  }
+  function triggerNoiseFoley({ filter = 1200, q = 1, duration = 0.09, gain = 0.12, filterType = 'bandpass', delay = 0 }) {
+    if (!hasRichWebAudio()) return;
+    try {
+      const buffer = ensureNoiseBuffer();
+      if (!buffer) return;
+      const now = context.currentTime + delay;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const biquad = context.createBiquadFilter();
+      biquad.type = filterType;
+      const jitter = 0.9 + Math.random() * 0.2;
+      biquad.frequency.setValueAtTime(filter * jitter, now);
+      biquad.Q.setValueAtTime(q, now);
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(gain, now + Math.min(0.015, duration * 0.25));
+      env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      source.connect(biquad);
+      biquad.connect(env);
+      env.connect(master);
+      const offset = Math.random() * Math.max(0, buffer.duration - duration - 0.05);
+      source.onended = () => { source.disconnect(); biquad.disconnect(); env.disconnect(); };
+      source.start(now, offset, duration + 0.02);
+    } catch { /* ignore */ }
+  }
+  function playPianoNote(freq, delay, duration, volume) {
+    if (!hasRichWebAudio() || disposed || muted || paused || !musicEnabled || context?.state !== 'running') return;
+    try {
+      const now = context.currentTime + delay;
+      const osc = context.createOscillator();
+      const overtone = context.createOscillator();
+      const filter = context.createBiquadFilter();
+      const env = context.createGain();
+      osc.type = 'triangle';
+      overtone.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      overtone.frequency.setValueAtTime(freq * 2, now);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(1800, freq * 3.4), now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(260, freq * 1.3), now + duration);
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(volume, now + 0.045);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      const overGain = context.createGain();
+      overGain.gain.setValueAtTime(0.22, now);
+      osc.connect(filter);
+      overtone.connect(overGain);
+      overGain.connect(filter);
+      filter.connect(env);
+      env.connect(master);
+      const voice = {
+        stop() { try { osc.stop(); overtone.stop(); } catch {} },
+        cleanup() {
+          osc.onended = null;
+          osc.disconnect(); overtone.disconnect(); overGain.disconnect(); filter.disconnect(); env.disconnect();
+          musicVoices.delete(voice);
+        },
+      };
+      osc.onended = voice.cleanup;
+      osc.start(now); overtone.start(now);
+      osc.stop(now + duration + 0.05); overtone.stop(now + duration + 0.05);
+      musicVoices.add(voice);
+    } catch { /* ignore */ }
+  }
   function silence() {
     stride = 0;
     lastPlayed.clear();
@@ -39,33 +147,77 @@ export function createGameAudio({ onError } = {}) {
       voice.oscillator.stop();
       voice.cleanup();
     }
+    for (const voice of [...musicVoices]) {
+      voice.stop();
+      voice.cleanup();
+    }
   }
-  function play(kind) {
+  function play(kind, material = 'grass') {
     const notes = Object.hasOwn(sounds, kind) ? sounds[kind] : null;
     if (disposed || muted || paused || !notes || context?.state !== 'running') return false;
     const now = context.currentTime;
     const interval = kind === 'call' || kind === 'friend' ? 0.7 : kind === 'step' ? 0.2 : 0.065;
     if (now - (lastPlayed.get(kind) ?? -Infinity) < interval || voices.size + notes.length > 12) return false;
     lastPlayed.set(kind, now);
+
+    const rich = hasRichWebAudio();
+    const foley = MATERIAL_FOLEY[material] || MATERIAL_FOLEY.grass;
+    if (rich) {
+      if (kind === 'step') {
+        triggerNoiseFoley({ filter: foley.filter, q: foley.q, duration: foley.noiseDur, gain: foley.noiseGain });
+      } else if (kind === 'mine') {
+        triggerNoiseFoley({ filter: foley.filter * 0.9, q: foley.q + 0.4, duration: foley.noiseDur * 1.35, gain: foley.noiseGain * 1.35 });
+        triggerNoiseFoley({ filter: foley.filter * 1.6, q: 1.2, duration: 0.055, gain: foley.noiseGain * 0.65, delay: 0.03 });
+      } else if (kind === 'build') {
+        triggerNoiseFoley({ filter: foley.filter * 0.75, q: 1.5, duration: 0.065, gain: foley.noiseGain * 1.1 });
+      } else if (kind === 'jump') {
+        triggerNoiseFoley({ filter: 950, q: 0.6, duration: 0.11, gain: 0.075, filterType: 'lowpass' });
+      } else if (kind === 'land') {
+        triggerNoiseFoley({ filter: foley.filter * 0.7, q: 0.8, duration: 0.13, gain: foley.noiseGain * 1.35, filterType: 'lowpass' });
+      } else if (kind === 'splash') {
+        triggerNoiseFoley({ filter: 1200, q: 0.9, duration: 0.22, gain: 0.16 });
+        triggerNoiseFoley({ filter: 2100, q: 1.4, duration: 0.16, gain: 0.09, delay: 0.05 });
+      } else if (kind === 'door') {
+        triggerNoiseFoley({ filter: 620, q: 2.5, duration: 0.14, gain: 0.09 });
+      } else if (kind === 'blast') {
+        triggerNoiseFoley({ filter: 260, q: 0.6, duration: 0.42, gain: 0.24, filterType: 'lowpass' });
+      } else if (kind === 'craft') {
+        triggerNoiseFoley({ filter: 1400, q: 1.8, duration: 0.07, gain: 0.1 });
+      }
+    }
+
+    const jitter = rich ? (0.94 + Math.random() * 0.12) : 1;
     for (const [from, to, delay, duration, volume, type] of notes) {
-      let oscillator, envelope, voice;
+      let oscillator, envelope, filterNode, voice;
       try {
         oscillator = context.createOscillator();
         envelope = context.createGain();
         const start = now + delay, end = start + duration;
         oscillator.type = type;
-        oscillator.frequency.setValueAtTime(from, start);
-        oscillator.frequency.exponentialRampToValueAtTime(to, end);
+        const f0 = (rich && (kind === 'step' || kind === 'mine' || kind === 'build')) ? foley.bodyFrom * jitter : from * jitter;
+        const f1 = (rich && (kind === 'step' || kind === 'mine' || kind === 'build')) ? foley.bodyTo * jitter : to * jitter;
+        const vol = (rich && kind === 'step') ? foley.bodyGain : volume;
+        oscillator.frequency.setValueAtTime(f0, start);
+        oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, f1), end);
         envelope.gain.setValueAtTime(0, start);
-        envelope.gain.linearRampToValueAtTime(volume, start + 0.012);
+        envelope.gain.linearRampToValueAtTime(vol, start + 0.012);
         envelope.gain.exponentialRampToValueAtTime(0.0001, end);
-        oscillator.connect(envelope);
+        if (rich) {
+          filterNode = context.createBiquadFilter();
+          filterNode.type = 'lowpass';
+          filterNode.frequency.setValueAtTime(kind === 'craft' || kind === 'pickup' || kind === 'cheer' || material === 'crystal' ? 2400 : 1100, start);
+          oscillator.connect(filterNode);
+          filterNode.connect(envelope);
+        } else {
+          oscillator.connect(envelope);
+        }
         envelope.connect(master);
         voice = {
           oscillator,
           cleanup() {
             oscillator.onended = null;
             oscillator.disconnect();
+            filterNode?.disconnect();
             envelope.disconnect();
             voices.delete(voice);
           },
@@ -76,7 +228,7 @@ export function createGameAudio({ onError } = {}) {
         voices.add(voice);
       } catch (error) {
         if (voice) voice.cleanup();
-        else { oscillator?.disconnect(); envelope?.disconnect(); }
+        else { oscillator?.disconnect(); filterNode?.disconnect(); envelope?.disconnect(); }
         report(error);
         return false;
       }
@@ -121,14 +273,44 @@ export function createGameAudio({ onError } = {}) {
       if (muted) silence();
       else if (master && !paused) master.gain.setValueAtTime(0.65, context.currentTime);
     },
+    setMusicEnabled(value) {
+      musicEnabled = Boolean(value);
+      if (!musicEnabled) {
+        for (const voice of [...musicVoices]) { voice.stop(); voice.cleanup(); }
+      }
+    },
     play,
-    step(dt, moving, grounded) {
+    step(dt, moving, grounded, material = 'grass') {
       if (disposed || muted || paused || !moving || !grounded || context?.state !== 'running') { stride = 0; return; }
       if (!Number.isFinite(dt) || dt <= 0) return;
       stride += Math.min(dt, 0.5);
       if (stride + 1e-9 >= 0.42) {
         stride = Math.max(0, stride - 0.42) % 0.42;
-        play('step');
+        play('step', material);
+      }
+    },
+    updateMusic(dt, { phase = 'day', underground = false } = {}) {
+      if (disposed || muted || paused || !musicEnabled || !hasRichWebAudio() || context?.state !== 'running') return;
+      if (!Number.isFinite(dt) || dt <= 0) return;
+      musicCooldown -= Math.min(dt, 0.5);
+      if (musicCooldown > 0) return;
+      const phrase = MUSIC_PHRASES[phraseIndex % MUSIC_PHRASES.length];
+      const chord = phrase[chordIndex % phrase.length];
+      const transpose = underground ? 0.75 : phase === 'night' ? 0.8909 : 1;
+      chord.forEach((hz, idx) => {
+        playPianoNote(hz * transpose, idx * 0.24, 3.8 + idx * 0.45, 0.036 - idx * 0.004);
+      });
+      if (Math.random() < 0.65) {
+        const melody = chord[chord.length - 1] * 2 * transpose;
+        playPianoNote(melody, 1.35 + Math.random() * 0.6, 3.2, 0.024);
+      }
+      chordIndex++;
+      if (chordIndex >= phrase.length) {
+        chordIndex = 0;
+        phraseIndex = (phraseIndex + 1) % MUSIC_PHRASES.length;
+        musicCooldown = 9 + Math.random() * 7;
+      } else {
+        musicCooldown = 4.2 + Math.random() * 2.2;
       }
     },
     suspend() {

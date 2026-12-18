@@ -127,3 +127,29 @@ body.tutorial-on #toast{top:auto;bottom:calc(50% + 70px)}
 #lesson-list svg{width:40px;height:40px;flex:none}#lesson-list .check{margin-left:auto;color:#ffd56b;font-size:22px}
 #learn-toggle{font-size:18px}
 #lessons-open{display:block;margin:12px 0 0;font-size:15px;font-weight:700;min-height:48px}
+#compass-hud{color:#f5d98e;font-weight:700;opacity:1!important}
+.gear-strip{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.gear-pill{font-size:11px;padding:5px 10px;border-radius:999px;background:#244e43;border:1px solid #d5e5bb55;color:#eef5dd}
+.backpack-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:12px 0;max-height:42dvh;overflow-y:auto;padding-right:2px}
+.bp-slot{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:10px;background:#21463c;border:1px solid #ffffff2b;text-align:center;min-height:84px}
+.bp-slot:hover{background:#2d5c4e;border-color:#d5e5bb88}
+.bp-swatch{width:28px;height:28px;border-radius:5px;border:1px solid #ffffff44;box-shadow:inset -5px -5px #0003,inset 3px 3px #fff3}
+.bp-name{font-size:11px;line-height:1.15;color:#f5f2e5}
+.bp-count{font-size:11px;font-weight:800;color:#d6ea9e}
+.craft-dialog{width:min(94vw,560px)}
+.craft-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.craft-tabs button{min-height:36px;padding:6px 11px;font-size:11px;margin-top:0;border-radius:999px}
+.craft-tabs button[aria-pressed=true]{background:#c9df9c;color:#1b3329;border-color:#e2edca;font-weight:700}
+.craft-list{display:flex;flex-direction:column;gap:8px;max-height:46dvh;overflow-y:auto;padding-right:2px}
+.craft-card{display:flex;flex-direction:column;gap:6px;padding:11px 12px;border-radius:10px;background:#1f4339;border:1px solid #ffffff22}
+.craft-card.craft-ready{border-color:#c9df9c88;background:#244e41}
+.craft-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.craft-head strong{font-size:13px;color:#f5f2e5}
+.craft-desc{font-size:11px;color:#c3d2be;margin:0}
+.craft-ingredients{display:flex;flex-wrap:wrap;gap:6px}
+.craft-ing{font-size:11px;padding:3px 8px;border-radius:6px;background:#16332b;border:1px solid #ffffff22}
+.craft-ing.ok{border-color:#9bd28c88;color:#d6f0bf}
+.craft-ing.missing{border-color:#e89b8066;color:#f6c4b0}
+.craft-actions{display:flex;gap:8px}
+.craft-actions button{min-height:38px;padding:6px 12px;margin-top:2px;font-size:12px}
+.dialog-actions{display:flex;gap:10px;margin-top:10px}.dialog-actions button{flex:1}

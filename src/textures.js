@@ -22,34 +22,95 @@ export function createBlockAtlas() {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not create the block textures.');
   const rng = random(9127);
+  const color = new THREE.Color();
   for (let tile = 0; tile < tiles.length; tile++) {
     const block = tiles[tile];
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      const color = new THREE.Color(block.color);
-      let shade = 0.88 + rng() * 0.23, alpha = 1;
+      color.set(block.color);
+      const grain = rng();
+      const patch = Math.sin(Math.floor(x / 2) * 2.7 + Math.floor(y / 2) * 4.1);
+      let shade = 0.83 + grain * 0.25 + patch * 0.055, alpha = 1;
       const kind = block.texture;
       if (kind === 'grass') {
-        color.set(y < 4 + x % 3 ? '#82ac55' : '#a77954');
-      } else if (kind === 'log' && (x % 5 === 0 || x % 9 === 0)) shade *= 0.72;
-      else if (kind === 'rings' && Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) % 3 < 1) shade *= 0.73;
-      else if (kind === 'planks') {
-        if (y % 5 === 0 || (x + Math.floor(y / 5) * 7) % 16 === 0) shade *= 0.65;
+        const edge = 3 + ((x * 7 + (x % 3) * 2) % 5);
+        if (y < edge) {
+          color.set((x + y) % 3 === 0 ? '#79ba47' : '#5e9d38');
+          if (y === 0) shade *= 1.12;
+        } else {
+          color.set('#8f603c');
+          if (y === edge) shade *= 0.64;
+          if ((x * 7 + y * 11) % 19 < 3) color.set('#b4875f');
+          else if ((x * 13 + y * 5) % 23 < 2) color.set('#68462c');
+        }
+      } else if (kind === 'grassTop') {
+        color.set(block.color || '#73ad46');
+        const tuft = (x * 5 + y * 7) % 13;
+        if (tuft < 3) shade *= 0.80;
+        else if (tuft === 7 || tuft === 11) shade *= 1.14;
+      } else if (kind === 'water') {
+        alpha = 0.64;
+        const wave = Math.sin((x + y * 0.6) * 0.78) * 0.08 + Math.cos((x * 0.5 - y) * 0.9) * 0.06;
+        shade = 0.92 + wave + grain * 0.06;
+        if ((x + y * 2) % 15 === 0 || (x * 3 + y) % 19 === 1) { color.set('#b9ecfa'); alpha = 0.76; shade = 1.06; }
+      } else if (kind === 'sand') {
+        const ripple = Math.sin((y + Math.floor(x / 4)) * 1.1) * 0.045;
+        shade = 0.93 + ripple + grain * 0.11;
+        if ((x * 7 + y * 13) % 29 < 2) shade *= 1.09;
+      } else if (kind === 'noise') {
+        const strata = (y % 4 === 0) ? 0.91 : (y % 4 === 2) ? 1.05 : 0.98;
+        shade *= strata;
+        if ((x + Math.floor(y / 4) * 5) % 13 === 0 && y % 4 < 3) shade *= 0.74;
+        if ((x * 7 + y * 13) % 23 < 3) shade *= 1.15;
+      } else if (kind === 'log') {
+        const groove = (x + Math.floor(y / 5)) % 4;
+        if (groove === 0) shade *= 0.56;
+        else if (groove === 2) shade *= 1.12;
+        if ((x * 3 + y) % 17 === 0) shade *= 0.75;
+      } else if (kind === 'rings') {
+        const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+        if (d > 6.2) shade *= 0.58;
+        else if (Math.floor(d) % 2 === 0) shade *= 0.78;
+        else shade *= 1.12;
+      } else if (kind === 'planks') {
+        if (y % 4 === 0 || (x + Math.floor(y / 4) * 7) % 16 === 0) shade *= 0.56;
+        else if (y % 4 === 1) shade *= 1.15;
+        else if (y % 4 === 3) shade *= 0.90;
+        else if ((x * 3 + y) % 17 < 2) shade *= 0.84;
       } else if (kind === 'brick' || kind === 'tiles') {
-        if (y % 8 === 0 || (x + (y < 8 ? 0 : 8)) % 16 === 0) { color.set(kind === 'tiles' ? '#50646a' : '#d6bea0'); shade = 0.9; }
+        if (y % 8 === 0 || (x + (y < 8 ? 0 : 8)) % 16 === 0) { color.set(kind === 'tiles' ? '#4a5d64' : '#d6c2a5'); shade = 0.88; }
+        else if (y % 8 === 1) shade *= 1.14;
+        else if (y % 8 === 7) shade *= 0.86;
       } else if (kind === 'cobble' || kind === 'moss') {
-        if ((x + Math.floor(y / 5) * 3) % 7 === 0 || y % 5 === 0) shade *= 0.67;
-        if (kind === 'moss' && (x * 3 + y * 5) % 13 < 4) color.set('#658447');
-      } else if (kind === 'marble' && (x + y * 2) % 17 === 0) shade *= 0.79;
-      else if (kind === 'metal') {
-        if (x === 0 || y === 0) shade *= 0.75;
-        if ((x === 2 || x === 13) && (y === 2 || y === 13)) shade *= 0.5;
-      }       else if (kind === 'gem' && (x + y) % 7 === 0) shade *= 1.25;
-      else if (kind === 'cloth') {
-        if ((x + y) % 3 === 0) shade *= 0.85;
+        const seam = (x + Math.floor(y / 5) * 3) % 6 === 0 || y % 5 === 0;
+        if (seam) shade *= 0.58;
+        else if ((x + Math.floor(y / 5) * 3) % 6 === 1 || y % 5 === 1) shade *= 1.16;
+        if (kind === 'moss' && (x * 3 + y * 5) % 11 < 4) { color.set('#5a863e'); shade *= 1.04; }
+      } else if (kind === 'marble') {
+        if ((x + y * 2) % 17 === 0 || (x * 2 - y + 32) % 23 === 0) shade *= 0.78;
+        else shade *= 1.04;
+      } else if (kind === 'metal') {
+        if (x === 0 || y === 0) shade *= 1.18;
+        if (x === 15 || y === 15) shade *= 0.68;
+        if ((x === 2 || x === 13) && (y === 2 || y === 13)) shade *= 0.48;
+      } else if (kind === 'gem') {
+        const facet = (x + y) % 6;
+        if (facet === 0) shade *= 1.32;
+        else if (facet === 3) shade *= 0.74;
+        if ((x === 3 && y === 3) || (x === 10 && y === 5)) { color.lerp(new THREE.Color('#ffffff'), 0.45); shade = 1.15; }
+      } else if (kind === 'cloth') {
+        if ((x + y) % 2 === 0) shade *= 0.92;
+        if ((x * 3 + y) % 7 === 0) shade *= 1.07;
       } else if (kind === 'concrete' && (x * 11 + y * 7) % 31 === 0) shade *= 0.7;
       else if (kind === 'ore') {
-        if ((x * 3 + y * 5) % 17 < 5) { color.set(block.color); shade *= 1.25; }
-        else color.set('#626a70');
+        const cx = Math.floor(x / 2), cy = Math.floor(y / 2);
+        const vein = (cx * 7 + cy * 13) % 11;
+        if (vein < 3 && x > 1 && x < 14 && y > 1 && y < 14) {
+          color.set(block.color);
+          shade = ((x + y) % 2 === 0) ? 1.34 : 0.96;
+        } else {
+          color.set('#7c8588');
+          if ((x + Math.floor(y / 4) * 5) % 13 === 0) shade *= 0.78;
+        }
       } else if (kind === 'books') {
         if (y % 8 === 0) { color.set('#795838'); shade *= 0.8; }
         else {
@@ -91,7 +152,12 @@ export function createBlockAtlas() {
       }
       else if (kind === 'flowers') {
         if ((x * 7 + y * 11) % 41 < 3) color.set(y % 2 ? '#f3d9d4' : '#f3df86');
-      } else if (kind === 'leaves' && (x * 3 + y * 7) % 5 === 0) shade *= 0.73;
+      } else if (kind === 'leaves') {
+        const leaf = (Math.floor(x / 2) * 3 + Math.floor(y / 2) * 7) % 5;
+        if (leaf === 0) shade *= 0.57;
+        else if (leaf === 1) shade *= 1.18;
+        if (x % 2 === 0 && y % 2 === 0) shade *= 0.86;
+      }
       else if (kind === 'glass' || kind === 'ice') {
         alpha = kind === 'ice' ? 0.48 : 0.13;
         if (x === 0 || y === 0 || x === 15 || y === 15) { alpha = 0.85; shade *= 0.75; }

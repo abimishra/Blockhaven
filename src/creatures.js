@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { HEIGHT, SIZE, random } from './world.js';
-import { BLOCKS, blockBounds, blockShapes } from './blocks.js';
+import { BLOCKS, blockBounds, blockShapes, WORLD_BLOCKS } from './blocks.js';
 import { validateCompanions } from './companion-state.js';
+
+const NATURAL_TREE_BLOCKS = new Set([5, 6, 35, WORLD_BLOCKS.pineNeedles, WORLD_BLOCKS.cherryBlossom, WORLD_BLOCKS.autumnCanopy]);
 
 const SPECIES = [
   { name: 'Wispuff', trait: 'Curious cloud — drifts closer to say hello', behavior: 'curious', color: '#daeaf3', accent: '#a8bedf', flight: 2.6, speed: 0.9 },
@@ -22,9 +24,10 @@ const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 function ground(world, x, z) {
   x = Math.floor(x);
   z = Math.floor(z);
-  for (let y = HEIGHT - 1; y >= 0; y--) {
+  const limit = world.height ?? HEIGHT;
+  for (let y = limit - 1; y >= 0; y--) {
     const block = world.get(x, y, z);
-    if (block && BLOCKS[block].solid !== false && (!(block === 5 || block === 6) || world.isEdited(x, y, z))) return y + blockBounds(block).max[1];
+    if (block && BLOCKS[block].solid !== false && (!NATURAL_TREE_BLOCKS.has(block) || world.isEdited(x, y, z))) return y + blockBounds(block).max[1];
   }
   return null;
 }
@@ -41,12 +44,13 @@ function support(world, x, z) {
 }
 
 function clear(world, x, y, z) {
+  const limit = world.height ?? HEIGHT;
   const outside = world.endless ?
     !world.inBounds(Math.floor(x - RADIUS), 1, Math.floor(z - RADIUS)) ||
       !world.inBounds(Math.floor(x + RADIUS), 1, Math.floor(z + RADIUS)) :
     x < RADIUS || z < RADIUS || x > SIZE - RADIUS || z > SIZE - RADIUS;
   if (outside ||
-      y < 1 || y + BODY_HEIGHT >= HEIGHT) return false;
+      y < 1 || y + BODY_HEIGHT >= limit) return false;
   for (let ix = Math.floor(x - RADIUS); ix <= Math.floor(x + RADIUS); ix++)
     for (let iz = Math.floor(z - RADIUS); iz <= Math.floor(z + RADIUS); iz++)
       for (let iy = Math.floor(y + 0.02); iy <= Math.floor(y + BODY_HEIGHT); iy++)

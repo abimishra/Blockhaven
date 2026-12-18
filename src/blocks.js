@@ -435,3 +435,23 @@ export const isFarmSoil = id => id === 1 || id === 2 || id === TILLED_EARTH;
 export const isGreenhouseGlass = id => Boolean(BLOCKS[id]?.transparent && BLOCKS[id].texture === 'glass');
 export const ROWBOAT_KIT = add('Rowboat Kit', '#9a6b43', 'Vehicles', 'planks', { spawnVehicle: 'rowboat', solid: false });
 export const isWater = id => Boolean(BLOCKS[id]?.water);
+
+const findBlockId = name => BLOCKS.findIndex(b => b && b.name === name && b.inventory !== false);
+export const WORLD_BLOCKS = {
+  coalOre: findBlockId('Coal Seam'),
+  copperOre: findBlockId('Copper Ore'),
+  goldOre: findBlockId('Gold Ore'),
+  ironOre: FACTORY_RESOURCES.ironOre,
+  roughCrystal: FACTORY_RESOURCES.roughCrystal,
+  rubyMatrix: findBlockId('Ruby Matrix'),
+  sapphireMatrix: findBlockId('Sapphire Matrix'),
+  roseQuartz: findBlockId('Rose Quartz'),
+  cherryBlossom: findBlockId('Cherry Blossom'),
+  pineNeedles: findBlockId('Pine Needles'),
+  alpineTurf: findBlockId('Alpine Turf'),
+  riverPebbles: findBlockId('River Pebbles'),
+  workshopBench: findBlockId('Workshop Bench'),
+  shippingCrate: findBlockId('Shipping Crate'),
+  mossCarpet: findBlockId('Moss Carpet'),
+  autumnCanopy: findBlockId('Autumn Canopy'),
+};

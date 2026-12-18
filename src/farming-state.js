@@ -20,7 +20,8 @@ export function cropStage(crop) {
 export function cropConditions(world, x, y, z) {
   if (!isFarmSoil(world.get(x, y - 1, z))) return { error: 'Plant on grass or dirt (or Tilled Earth), not stone or flooring.' };
   let greenhouse = false;
-  for (let h = y + 1; h < 40; h++) {
+  const limit = world.height ?? 40;
+  for (let h = y + 1; h < limit; h++) {
     const block = world.get(x, h, z);
     if (!block) continue;
     if (!isGreenhouseGlass(block)) return { error: 'Crops need open sky or a glass greenhouse roof above them.' };

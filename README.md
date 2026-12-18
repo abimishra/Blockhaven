@@ -87,6 +87,9 @@ Clearing the browser's site data shows the first-time guide again.
 - Meet animated **Village Traders** (Stone Mason, Master Botanist, Traveling
   Tinker), cast a 3D bobber to fish on rivers and lakes, and sleep in a Camp Bed
   until sunrise.
+- Switch to **third-person view** (V) to see your own blocky explorer, with a backpack
+  and pickaxe, walking, jumping, swimming, flying and swinging as you do, and pick
+  one of five outfits with **👕 Outfit**.
 - See a Minecraft-style world: saturated block colors, face shading with soft
   ambient occlusion and shadows, grass and leaves that blend smoothly between
   biome tints, a bright blue sky with drifting clouds, flickering torches, living
@@ -226,6 +229,8 @@ Keyboard shortcuts remain available with either layout.
 | Select block | Tap hotbar | 1–8 / mouse wheel |
 | All materials | Blocks button | B / Blocks button |
 | Toggle flight | Fly button | F / Fly button |
+| Switch first-person / third-person view | View button | V / View button |
+| Change your explorer's outfit (third-person) | 👕 Outfit button | 👕 Outfit button |
 | Rise / descend in flight | Tap ↑ / ↓ | Hold ↑ / ↓ smoothly; tap Space / Shift for one block |
 | Use aimed door, gate, sign or machine | Context button below crosshair | E |
 | Enter / exit nearby vehicle | Drive vehicle / Exit vehicle | E |
@@ -787,6 +792,11 @@ dead bushes, shores grow **sugar cane**, and wetlands and lakes have floating
 natural, untouched ground, so your own builds stay tidy, and **Battery saver**
 halves how many there are.
 
+The sky is alive as well: the sun and moon wear soft glowing halos (warm orange
+at sunrise and sunset), clouds are shaded blocks with darker undersides, and when
+daytime rain clears a **rainbow** arcs across the sky for about a minute and a
+half.
+
 Water is alive too: the surface has a gentle swell, two layers of drifting
 ripples, sparkling sun glints by day and a sky-colored sheen when seen at a low
 angle. It is still, shallow-looking decoration water (it does not flow).
@@ -1068,6 +1078,8 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/storage-state.js`, `src/waystones-state.js`, `src/home-state.js`: storage chests, fast-travel waystones, and bed/home with a safe natural spawn.
 - `src/world-map.js`, `src/villagers.js`, `src/fishing.js`: the explorer map, village traders and trade tables, and fishing.
 - `src/weather.js`, `src/ambient-life.js`: rain and snow, fireflies and cherry petals.
+- `src/avatar.js`: the third-person explorer (blocky model, outfits, pure walk/jump/fly/swim/mine poses) and the wall-aware third-person camera.
+- `src/rainbow.js`: the post-rain rainbow arc and its pure timing state machine.
 - `src/water.js`: the animated water material (swell, ripples, sun glints, sky sheen) built on the voxel lighting.
 - `src/plants.js`, `src/plant-textures.js`: biome-aware tall grass, flowers, mushrooms, ferns, dead bushes, sugar cane and lily pads as alpha-tested cross-quads with shared wind sway.
 - `src/context-action.js`: the label for the context button under the crosshair.

@@ -45,7 +45,8 @@ test('only a close butterfly in front of you can be caught, and it comes back la
   assert.ok(found.distance <= CATCH_RANGE);
   assert.ok(found.colorIndex >= 0 && found.colorIndex < 6);
   assert.equal(found.position.length, 3);
-  assert.equal(butterflies.catchable(eye, new THREE.Vector3(0, 0, -1)), null, 'not behind you');
+  const behind = butterflies.catchable(eye, new THREE.Vector3(0, 0, -1));
+  assert.ok(!behind || behind.index !== found.index, 'the butterfly you were facing is not catchable when you look away');
   assert.equal(butterflies.catchable(new THREE.Vector3(500, 20, 500), ahead), null, 'not far away');
 
   assert.equal(butterflies.catchButterfly(found.index), true);

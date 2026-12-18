@@ -779,6 +779,14 @@ fish without a rod.
 
 ### Living weather and nature
 
+Meadows, forests, cherry groves, taiga and wetlands are dotted with **tall grass,
+ferns, mushrooms and flowers** (poppies, dandelions, cornflowers, daisies and
+tulips) that sway in the wind, harder when it rains. Deserts and mesas grow dry
+dead bushes, shores grow **sugar cane**, and wetlands and lakes have floating
+**lily pads**. Plants are decoration you walk straight through. They only grow on
+natural, untouched ground, so your own builds stay tidy, and **Battery saver**
+halves how many there are.
+
 Weather is **Auto (living)** by default: rain falls in grassy biomes and soft snow
 drifts in snowy mountains and pine taiga, while deserts and mesas stay dry. Choose
 **Clear skies** or **Rain / Mountain snow** in the menu. At dusk and night fireflies
@@ -1056,6 +1064,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/storage-state.js`, `src/waystones-state.js`, `src/home-state.js`: storage chests, fast-travel waystones, and bed/home with a safe natural spawn.
 - `src/world-map.js`, `src/villagers.js`, `src/fishing.js`: the explorer map, village traders and trade tables, and fishing.
 - `src/weather.js`, `src/ambient-life.js`: rain and snow, fireflies and cherry petals.
+- `src/plants.js`, `src/plant-textures.js`: biome-aware tall grass, flowers, mushrooms, ferns, dead bushes, sugar cane and lily pads as alpha-tested cross-quads with shared wind sway.
 - `src/context-action.js`: the label for the context button under the crosshair.
 - `vite.config.js`: generates the versioned, precached production service worker.
 - `scripts/icons.mjs`: generates original PNG home-screen icons without extra dependencies.

@@ -204,9 +204,12 @@ dependencies. After initial installation, the Mac does not need to be running.
 Precached static assets work even when a server sends `Vary: Origin`, including
 the cross-origin-mode script and stylesheet requests made by the browser.
 If offline setup fails, stay online and reload. Updates download when online. The
-game checks for a new version whenever you open it or switch back to it: from the
-menu it reloads by itself, and during play a toast says a newer Blockhaven is
-ready (pause, wait for **Saved**, then reload).
+game checks for a new version whenever you open it or switch back to it. From the
+menu it restarts by itself; during play a toast says a newer Blockhaven is ready,
+so pause (II) and tap **Update ready · tap to restart** in the menu (a home-screen
+app has no reload button). You can also tap **Check for updates** in the menu at
+any time. The **Version** line at the bottom of the menu (commit date and short
+hash) shows which build this device is running, so you can compare it with GitHub.
 
 Safari controls storage and may evict it under storage pressure. Private browsing,
 clearing website data, or removing the web app may erase the world or cache.
@@ -1031,11 +1034,15 @@ not implemented.
   otherwise use click-and-drag looking.
 - **It will not start offline:** first open the production/HTTPS version online
   and wait for **Ready offline**. The development server is online-only.
-- **An update has not appeared:** reconnect and open the game. It checks for a
-  new version when it starts and whenever you switch back to it. From the menu it
-  reloads itself; during play a toast says a newer version is ready, so pause until
-  Saved, then reload. If the old look persists, reload once more (the offline cache
-  swaps in on the next load). Avoid reloading while a change is still unsaved.
+- **An update has not appeared:** while online, open the menu and tap **Check for
+  updates**; the **Version** line at the bottom shows what is installed. A build
+  from before that button existed cannot update itself, so close the home-screen app
+  completely (swipe it away in the app switcher), reopen it while online, wait about
+  30 seconds on the menu while the new version downloads, then swipe it away and open
+  it again. As a last resort, use **Back up all worlds**, delete the home-screen
+  icon, add it again from Safari (Share → Add to Home Screen) and restore with
+  **Import as new**. Removing a home-screen app can erase its saved worlds, so back up
+  first.
 
 ## GitHub deployment
 
@@ -1095,6 +1102,7 @@ this app's scope, so project paths such as `/Blockhaven/` work.
 - `src/world-map.js`, `src/villagers.js`, `src/fishing.js`: the explorer map, village traders and trade tables, and fishing.
 - `src/weather.js`, `src/ambient-life.js`: rain and snow, fireflies and cherry petals.
 - `src/photo.js`: photo file names and delivery through the share sheet or a download.
+- `src/update-check.js`: the menu's **Check for updates** logic (asks the service worker and reports downloading, latest or failed).
 - `src/butterflies.js`, `src/embers.js`: daytime butterflies (pure wander and flap maths, biome counts) and rising torch sparks, each in a single instanced mesh.
 - `src/avatar.js`: the third-person explorer (blocky model, outfits, pure walk/jump/fly/swim/mine poses) and the wall-aware third-person camera.
 - `src/rainbow.js`: the post-rain rainbow arc and its pure timing state machine.

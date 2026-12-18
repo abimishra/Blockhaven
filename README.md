@@ -265,6 +265,7 @@ Keyboard shortcuts remain available with either layout.
 | Return home | 🏠 Home button | 🏠 Home button |
 | Sleep, craft at a bench, open a chest, use a waystone, trade | Context button below crosshair | E |
 | Cast / reel in a fishing line (aim at river or lake water) | Context button | E |
+| Catch a butterfly (face one within a few blocks) | Catch butterfly button | E |
 | Undo / redo build | Undo / Redo buttons | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl+Y) |
 | Pause | II | Escape / II |
 | Lessons | ? button / Lessons in the menu | ? button / Lessons in the menu |
@@ -798,7 +799,10 @@ halves how many there are.
 
 Colorful **butterflies** flutter over meadows, cherry groves, forests, wetlands and
 riverbanks by day (they rest at night, in rain and underground), and warm
-**sparks** float up from torches and lanterns you place.
+**sparks** float up from torches and lanterns you place. Walk up to a butterfly,
+face it and tap **Catch butterfly** (E) to add it to your **butterfly collection**
+in the Backpack; there are six colors to find (orange, blue, yellow, white, pink
+and violet), and a caught butterfly flutters back after about half a minute.
 
 The sky is alive as well: the sun and moon wear soft glowing halos (warm orange
 at sunrise and sunset), clouds are shaded blocks with darker undersides, and when

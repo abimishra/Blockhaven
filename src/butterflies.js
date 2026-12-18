@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 
 export const BUTTERFLY_COLORS = [0xf28c28, 0x4aa3ff, 0xffe03a, 0xffffff, 0xff7ab5, 0xa56bff];
+// Backpack item keys for each colour, in the same order as BUTTERFLY_COLORS.
+export const BUTTERFLY_ITEM_KEYS = ['i:butterfly_orange', 'i:butterfly_blue', 'i:butterfly_yellow', 'i:butterfly_white', 'i:butterfly_pink', 'i:butterfly_violet'];
+export const CATCH_RANGE = 3.6;
+const AWAY_SECONDS = 30;
 const MAX_BUTTERFLIES = 16;
 const RADIUS = 16;
 const BIOME_COUNTS = { Meadow: 14, 'Cherry grove': 16, Forest: 8, 'Reed wetlands': 10, River: 6, Lake: 6, 'Pine taiga': 4 };
@@ -42,7 +46,7 @@ export function createButterflies(scene) {
     left.setColorAt(i, color);
     right.setColorAt(i, color);
   }
-  const flies = Array.from({ length: MAX_BUTTERFLIES }, (_, i) => ({ homeX: 0, homeZ: 0, ground: 0, y: 0, heading: 0, x: 0, z: 0, seed: i, placed: false, ready: false, refresh: i * 0.1 }));
+  const flies = Array.from({ length: MAX_BUTTERFLIES }, (_, i) => ({ homeX: 0, homeZ: 0, ground: 0, y: 0, heading: 0, x: 0, z: 0, seed: i, placed: false, ready: false, away: 0, refresh: i * 0.1 }));
   const dummy = new THREE.Object3D();
   dummy.rotation.order = 'YXZ';
   let time = 0, active = 0, disposed = false;
@@ -65,8 +69,9 @@ export function createButterflies(scene) {
       left.visible = right.visible = target > 0;
       if (!target) return;
       for (let i = 0; i < MAX_BUTTERFLIES; i++) {
-        if (i >= target) { dummy.scale.setScalar(0); dummy.updateMatrix(); left.setMatrixAt(i, dummy.matrix); right.setMatrixAt(i, dummy.matrix); continue; }
         const fly = flies[i];
+        if (fly.away > 0) fly.away -= dt;
+        if (i >= target || fly.away > 0) { dummy.scale.setScalar(0); dummy.updateMatrix(); left.setMatrixAt(i, dummy.matrix); right.setMatrixAt(i, dummy.matrix); continue; }
         if (!fly.placed || Math.hypot(fly.homeX - player.x, fly.homeZ - player.z) > RADIUS + 2) place(fly, player, groundAt);
         fly.refresh -= dt;
         if (fly.refresh <= 0) { fly.ground = groundAt(fly.homeX, fly.homeZ); fly.refresh = 1.2; }
@@ -88,6 +93,30 @@ export function createButterflies(scene) {
       }
       left.instanceMatrix.needsUpdate = right.instanceMatrix.needsUpdate = true;
       if (left.instanceColor) left.instanceColor.needsUpdate = right.instanceColor.needsUpdate = true;
+    },
+    /** The butterfly nearest to where the player is looking, if one is close enough to catch. */
+    catchable(eye, direction) {
+      if (disposed || !active) return null;
+      let best = null;
+      for (let i = 0; i < Math.min(active, MAX_BUTTERFLIES); i++) {
+        const fly = flies[i];
+        if (!fly.ready || fly.away > 0) continue;
+        const dx = fly.x - eye.x, dy = fly.y - eye.y, dz = fly.z - eye.z;
+        const distance = Math.hypot(dx, dy, dz);
+        if (distance > CATCH_RANGE || distance < 1e-6) continue;
+        const facing = (dx * direction.x + dy * direction.y + dz * direction.z) / distance;
+        if (facing < 0.55) continue;
+        const score = facing - distance * 0.08;
+        if (!best || score > best.score) best = { index: i, score, distance, colorIndex: i % BUTTERFLY_COLORS.length, position: [fly.x, fly.y, fly.z] };
+      }
+      return best;
+    },
+    /** Catches a butterfly: it flutters away and returns after a little while. */
+    catchButterfly(index) {
+      const fly = flies[index];
+      if (!fly || fly.away > 0) return false;
+      fly.away = AWAY_SECONDS;
+      return true;
     },
     dispose() {
       disposed = true;

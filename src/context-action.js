@@ -2,7 +2,7 @@
  * The context button label for what the player is aiming at or standing near,
  * or null when there is nothing to use. Every input may be missing (null/false).
  */
-export function contextAction({ drivingId, ridingId, fishingState, blast, bench, bed, chest, waystone, crate, stand, trough, crop, machine, sign, gate, door, villager, fishWater, produce, horse, car, farmAnimal } = {}) {
+export function contextAction({ drivingId, ridingId, fishingState, blast, bench, bed, chest, waystone, crate, stand, trough, crop, machine, sign, gate, door, villager, butterfly, fishWater, produce, horse, car, farmAnimal } = {}) {
   if (drivingId) return 'Exit vehicle';
   if (ridingId) return 'Dismount';
   if (fishingState === 'biting') return 'Reel in catch!';
@@ -21,6 +21,7 @@ export function contextAction({ drivingId, ridingId, fishingState, blast, bench,
   if (gate) return gate.open ? 'Close gate' : 'Open gate';
   if (door) return door.open ? 'Close door' : 'Open door';
   if (villager) return `Trade with ${villager.name}`;
+  if (butterfly) return 'Catch butterfly';
   if (fishWater) return 'Cast fishing line';
   if (produce) return `Collect ${produce}`;
   if (horse) return `Ride ${horse.name}`;

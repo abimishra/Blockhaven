@@ -17,7 +17,7 @@ import { createBlockParticles } from './particles.js';
 import { createBlockDrops } from './drops.js';
 import { createWeatherSystem } from './weather.js';
 import { createRainbow } from './rainbow.js';
-import { createButterflies } from './butterflies.js';
+import { BUTTERFLY_COLORS, BUTTERFLY_ITEM_KEYS, createButterflies } from './butterflies.js';
 import { deliverPhoto, photoFileName } from './photo.js';
 import { createEmbers } from './embers.js';
 import { OUTFITS, createAvatar, thirdPersonCamera } from './avatar.js';
@@ -1126,6 +1126,7 @@ async function start() {
       bp.compass ? "Explorer's Compass: active" : 'Compass: craftable',
       bp.lanternCharm ? 'Lantern Charm: glowing' : 'Lantern Charm: craftable',
       bp.fishingRod ? 'Fishing Rod: ready' : 'Fishing Rod: craftable',
+      `Butterflies: ${BUTTERFLY_ITEM_KEYS.filter(item => getItemCount(bp, item) > 0).length}/${BUTTERFLY_ITEM_KEYS.length} colors`,
     ];
     $('backpack-gear').replaceChildren(...pills.map(text => {
       const span = document.createElement('span');
@@ -1146,7 +1147,9 @@ async function start() {
           renderHotbar(); inventory.select(selected); markDirty();
           $('backpack-message').textContent = `Equipped ${info.name} to slot ${builder.active + 1}.`;
         } else {
-          $('backpack-message').textContent = `${info?.name || key} (${info?.category || 'Material'}) — use it at the Crafting Bench!`;
+          $('backpack-message').textContent = info?.category === 'Critter'
+            ? `${info.name} — part of your butterfly collection! Can you catch all six colors?`
+            : `${info?.name || key} (${info?.category || 'Material'}) — use it at the Crafting Bench!`;
         }
       });
       return btn;
@@ -1658,6 +1661,32 @@ async function start() {
       if (machine) toast('Machine removed. Its cargo, storage and progress were cleared; block Undo does not restore production.');
     }
   }
+  const lookDirection = new THREE.Vector3();
+  const lookEye = new THREE.Vector3();
+  function butterflyInReach() {
+    if (drivingId || ridingId) return null;
+    lookDirection.set(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
+    lookEye.set(player.x, player.y + 1.58, player.z);
+    return butterflies.catchable(lookEye, lookDirection);
+  }
+  function catchButterfly(found) {
+    if (!butterflies.catchButterfly(found.index)) return;
+    const bp = world.playState.backpack;
+    const key = BUTTERFLY_ITEM_KEYS[found.colorIndex];
+    const hadAll = BUTTERFLY_ITEM_KEYS.every(item => getItemCount(bp, item) > 0);
+    addBackpackItem(bp, key, 1);
+    syncBackpackUI(); markDirty(); save();
+    heldTool.swing();
+    audio.play('pickup');
+    particles.burst(found.position.map(Math.floor), `#${BUTTERFLY_COLORS[found.colorIndex].toString(16).padStart(6, '0')}`, 12);
+    const colors = BUTTERFLY_ITEM_KEYS.filter(item => getItemCount(bp, item) > 0).length;
+    if (!hadAll && colors === BUTTERFLY_ITEM_KEYS.length) {
+      audio.play('cheer');
+      toast('🦋 You caught every color of butterfly! Amazing butterfly collector!');
+    } else {
+      toast(`Caught a ${itemInfo(key).name}! 🦋 ${colors} of ${BUTTERFLY_ITEM_KEYS.length} colors in your collection.`);
+    }
+  }
   function useDoor() {
     if (!playing) return;
     if (blueprintActive) { selectBlueprintCorner(); return; }
@@ -1692,7 +1721,7 @@ async function start() {
       toast('Good morning! Your bed is now your home. Tap 🏠 Home any time to come back.');
       return;
     }
-    if (isWaystoneBlock(world.get(...hit.cell))) {
+    if (hit && isWaystoneBlock(world.get(...hit.cell))) {
       waystoneCell = [...hit.cell];
       openUtilityDialog('waystone-dialog', () => { renderWaystones(); $('waystone-message').textContent = ''; });
       return;
@@ -1716,7 +1745,7 @@ async function start() {
       toast(`Found supplies in crate: ${found.join(' + ')}! Press E again to use as a storage chest.`);
       return;
     }
-    if (isChestBlock(world.get(...hit.cell))) {
+    if (hit && isChestBlock(world.get(...hit.cell))) {
       chestCell = [...hit.cell];
       openUtilityDialog('chest-dialog', () => { renderChest(); $('chest-message').textContent = ''; });
       return;
@@ -1770,6 +1799,8 @@ async function start() {
         openUtilityDialog('trade-dialog', () => { renderTrade(); $('trade-message').textContent = ''; });
         return;
       }
+      const butterfly = butterflyInReach();
+      if (butterfly) { catchButterfly(butterfly); return; }
       if (hit && isWater(world.get(...hit.cell))) {
         const bp = world.playState.backpack;
         if (bp.mode === 'adventure' && !bp.fishingRod) {
@@ -2239,6 +2270,7 @@ async function start() {
         const chest = target && !unsearchedCrate && isChestBlock(targetId);
         const crate = unsearchedCrate;
         const villager = !drivingId && !ridingId && !door && !gate && villagers.getNearby(player);
+        const butterfly = !door && !gate && !villager && butterflyInReach();
         const fishWater = !drivingId && !ridingId && !fishing.active && target && isWater(targetId);
         const fishingState = fishing.active ? (fishing.biting ? 'biting' : 'casting') : null;
         const produce = !drivingId && !ridingId && !door && !gate && animals.readyProduce(player);
@@ -2246,7 +2278,7 @@ async function start() {
         const car = !drivingId && !ridingId && vehicles.nearby(player);
         const farmAnimal = !drivingId && !ridingId && animals.getNearby(player);
         if (farmAnimal) gameEvents.emit('near-animal');
-        const action = contextAction({ drivingId, ridingId, fishingState, blast, bench, bed, waystone, chest, crate, stand, trough, crop, machine, sign, gate, door, villager, fishWater,
+        const action = contextAction({ drivingId, ridingId, fishingState, blast, bench, bed, waystone, chest, crate, stand, trough, crop, machine, sign, gate, door, villager, butterfly, fishWater,
           produce: produce && PRODUCE[produce.produce].name, horse, car: car && { boat: Boolean(VEHICLE_TYPES[car.type].boat) }, farmAnimal });
         $('use-door').hidden = !action;
         if (action) $('use-door').textContent = action;

@@ -31,6 +31,12 @@ export const SPECIAL_ITEMS = {
   'i:sun_perch': { name: 'Sun Perch', color: '#e2b659', category: 'Catch' },
   'i:golden_koi': { name: 'Golden Koi', color: '#f29e4c', category: 'Catch' },
   'i:pearl_shell': { name: 'Pearl Shell', color: '#e8e4ee', category: 'Treasure' },
+  'i:butterfly_orange': { name: 'Orange Butterfly', color: '#f28c28', category: 'Critter' },
+  'i:butterfly_blue': { name: 'Blue Butterfly', color: '#4aa3ff', category: 'Critter' },
+  'i:butterfly_yellow': { name: 'Yellow Butterfly', color: '#ffe03a', category: 'Critter' },
+  'i:butterfly_white': { name: 'White Butterfly', color: '#ffffff', category: 'Critter' },
+  'i:butterfly_pink': { name: 'Pink Butterfly', color: '#ff7ab5', category: 'Critter' },
+  'i:butterfly_violet': { name: 'Violet Butterfly', color: '#a56bff', category: 'Critter' },
 };
 
 export const PICKAXE_TIERS = {
